@@ -31,6 +31,9 @@ class ArquitecturaTest {
     private static final String PAQUETE_PERSISTENCIA_CUENTAS =
             "com.smartkash.finanzas.cuentas.adaptadores.persistencia";
 
+    /** Paquete de las anotaciones de validación ({@code @NotNull}, {@code @Valid}...). */
+    private static final String VALIDACION = "jakarta.validation..";
+
     private static final String PAQUETE_SEGURIDAD = "com.smartkash.finanzas.seguridad..";
     private static final String PAQUETE_CUENTAS = "com.smartkash.finanzas.cuentas..";
 
@@ -55,6 +58,30 @@ class ArquitecturaTest {
     static final ArchRule aplicacion_no_depende_de_frameworks =
             noClasses().that().resideInAPackage("..aplicacion..")
                     .should().dependOnClassesThat().resideInAnyPackage(FRAMEWORKS);
+
+    /**
+     * El dominio y los casos de uso tampoco usan las anotaciones de validación: sus reglas se
+     * escriben como código Java (por ejemplo, el largo del nombre lo comprueba el constructor
+     * de la cuenta).
+     *
+     * <p>Por qué: una anotación solo actúa si alguien la ejecuta, y eso lo hace Spring en la
+     * entrada web. En el dominio daría una falsa sensación de protección: una cuenta creada
+     * desde otra parte del código no pasaría por ella.</p>
+     */
+    @ArchTest
+    static final ArchRule el_negocio_no_usa_las_anotaciones_de_validacion =
+            noClasses().that().resideInAnyPackage("..dominio..", "..aplicacion..")
+                    .should().dependOnClassesThat().resideInAPackage(VALIDACION);
+
+    /**
+     * Las anotaciones de validación solo aparecen en los adaptadores web, que es donde Spring
+     * las ejecuta sobre lo que llega en la petición. En cualquier otro sitio no las ejecutaría
+     * nadie.
+     */
+    @ArchTest
+    static final ArchRule la_validacion_solo_se_usa_en_la_web =
+            noClasses().that().resideOutsideOfPackage("..adaptadores.web..")
+                    .should().dependOnClassesThat().resideInAPackage(VALIDACION);
 
     /**
      * La entidad JPA y la interfaz de Spring Data son detalles de cómo se guardan las cuentas.

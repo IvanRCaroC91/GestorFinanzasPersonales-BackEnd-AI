@@ -1,6 +1,7 @@
 package com.smartkash.finanzas.cuentas.adaptadores.configuracion;
 
 import com.smartkash.finanzas.cuentas.aplicacion.ConsultarCuentas;
+import com.smartkash.finanzas.cuentas.aplicacion.CrearCuenta;
 import com.smartkash.finanzas.cuentas.puertos.RepositorioCuentas;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,5 +18,17 @@ class ConfiguracionDeCuentas {
     @Bean
     ConsultarCuentas consultarCuentas(RepositorioCuentas cuentas) {
         return new ConsultarCuentas(cuentas);
+    }
+
+    /**
+     * Crea el caso de uso de alta de cuentas con el mismo puerto; Spring le entrega el
+     * adaptador JPA.
+     *
+     * @param cuentas el puerto de acceso a las cuentas
+     * @return el caso de uso listo para el controlador
+     */
+    @Bean
+    CrearCuenta crearCuenta(RepositorioCuentas cuentas) {
+        return new CrearCuenta(cuentas);
     }
 }

@@ -155,12 +155,47 @@ class RecorridoConTokenRealTest extends PruebaConContenedores {
         assertThat(respuesta.headers().firstValue("WWW-Authenticate")).hasValue("Bearer");
     }
 
+    /**
+     * De punta a punta por la red: con un token firmado, la persona crea una cuenta (201, con su
+     * ubicación) y después la ve al listar. La cuenta queda a nombre del {@code sub} del token.
+     */
+    @Test
+    void con_un_token_firmado_crea_una_cuenta_y_despues_la_lista() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String token = firmar(CLAVE, datosValidos(ana, Instant.now()).build());
+
+        HttpResponse<String> creada = enviar("/api/v1/cuentas", token, """
+                {"tipo": "CORRIENTE", "nombre": "Banco real", "saldoInicial": 10.5, "fechaInicio": "2026-02-01"}
+                """);
+
+        assertThat(creada.statusCode()).isEqualTo(201);
+        assertThat(creada.headers().firstValue("Location")).hasValueSatisfying(
+                ubicacion -> assertThat(ubicacion).startsWith("/api/v1/cuentas/"));
+        assertThat(creada.body()).contains("\"nombre\":\"Banco real\"", "\"saldoInicial\":10.50");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cuentas WHERE usuario_ref = ? AND nombre = 'Banco real'",
+                Integer.class, ana)).isEqualTo(1);
+
+        HttpResponse<String> lista = pedir("/api/v1/cuentas", token);
+
+        assertThat(lista.statusCode()).isEqualTo(200);
+        assertThat(lista.body()).contains("\"nombre\":\"Banco real\"");
+    }
+
     // ---------- Ayudas ----------
 
     private HttpResponse<String> pedir(String ruta, String token) throws Exception {
         HttpRequest peticion = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
                 .header("Authorization", "Bearer " + token)
                 .GET()
+                .build();
+        return cliente.send(peticion, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private HttpResponse<String> enviar(String ruta, String token, String json) throws Exception {
+        HttpRequest peticion = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                 .build();
         return cliente.send(peticion, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }

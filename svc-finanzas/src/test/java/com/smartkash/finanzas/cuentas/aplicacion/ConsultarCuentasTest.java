@@ -22,8 +22,9 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
  * con qué usuario lo llamaron. Así la prueba controla lo que «hay guardado» y puede comprobar lo
  * que el caso de uso preguntó, sin arrancar Spring ni Docker.</p>
  *
- * <p>Por qué a mano y no con una librería de dobles: el puerto tiene un solo método, y una
- * clase de diez líneas se lee mejor que la configuración de un doble.</p>
+ * <p>Por qué a mano y no con una librería de dobles: el puerto es pequeño, y una clase de pocas
+ * líneas se lee mejor que la configuración de un doble. Los métodos de alta no los usa este
+ * caso de uso, así que fallan si alguien los llama.</p>
  */
 class ConsultarCuentasTest {
 
@@ -97,6 +98,21 @@ class ConsultarCuentasTest {
         public List<Cuenta> buscarCuentasUsuario(UUID usuarioId) {
             usuariosConsultados.add(usuarioId);
             return respuesta;
+        }
+
+        @Override
+        public boolean existeNombre(UUID usuarioId, String nombre) {
+            throw new UnsupportedOperationException("Consultar cuentas no comprueba nombres");
+        }
+
+        @Override
+        public boolean existePredeterminada(UUID usuarioId) {
+            throw new UnsupportedOperationException("Consultar cuentas no comprueba la predeterminada");
+        }
+
+        @Override
+        public Cuenta guardar(UUID usuarioId, Cuenta cuenta) {
+            throw new UnsupportedOperationException("Consultar cuentas no guarda");
         }
     }
 }

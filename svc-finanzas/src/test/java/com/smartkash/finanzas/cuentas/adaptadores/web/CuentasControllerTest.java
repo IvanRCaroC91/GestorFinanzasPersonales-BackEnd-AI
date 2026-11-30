@@ -3,6 +3,9 @@ package com.smartkash.finanzas.cuentas.adaptadores.web;
 import com.smartkash.finanzas.PruebaConContenedores;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -20,18 +23,22 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Comprueba la ruta que lista las cuentas: seguridad, dueño de los datos y forma del JSON.
+ * Comprueba las rutas que listan y crean cuentas: seguridad, dueño de los datos, validación de
+ * la entrada, conflictos y forma del JSON.
  *
  * <p>Qué hace: arranca el servicio completo contra el PostgreSQL desechable que comparten las
- * pruebas, siembra cuentas con SQL y las pide por HTTP con MockMvc. Las peticiones pasan por la
+ * pruebas, siembra cuentas con SQL o las crea por HTTP con MockMvc, y comprueba tanto la
+ * respuesta como lo que quedó guardado en la tabla. Las peticiones pasan por la
  * cadena de filtros real ({@code springSecurity()}), así que se comprueba también qué ocurre
  * sin token.</p>
  *
@@ -191,7 +198,283 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(cuenta.get("archivada").asBoolean()).isFalse();
     }
 
+    // ---------- Crear una cuenta ----------
+
+    /**
+     * Crear una cuenta responde {@code 201} con la cuenta creada: los siete campos del contrato,
+     * el saldo con sus dos decimales aunque se enviara sin ellos y una cabecera
+     * {@code Location} relativa que apunta a la cuenta. Después, la cuenta aparece al listar.
+     *
+     * <p>Por qué se mira el texto del JSON y no solo el número: {@code 1000000} y
+     * {@code 1000000.00} valen lo mismo, pero el contrato promete los céntimos; solo el texto
+     * muestra si están.</p>
+     */
+    @Test
+    void crea_la_cuenta_y_responde_201_con_su_ubicacion() throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        MvcResult resultado = crear(ana, """
+                {"tipo": "AHORROS", "nombre": "Ahorros Banco X", "saldoInicial": 1000000,
+                 "fechaInicio": "2026-11-01"}
+                """);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
+        JsonNode cuenta = cuerpo(resultado);
+        assertThat(nombresDeCampos(cuenta)).containsExactlyInAnyOrder(
+                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada");
+        String id = cuenta.get("id").asString();
+        assertThat(UUID.fromString(id)).isNotNull();
+        assertThat(cuenta.get("tipo").asString()).isEqualTo("AHORROS");
+        assertThat(cuenta.get("nombre").asString()).isEqualTo("Ahorros Banco X");
+        assertThat(resultado.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("\"saldoInicial\":1000000.00");
+        assertThat(cuenta.get("fechaInicio").asString()).isEqualTo("2026-11-01");
+        assertThat(cuenta.get("predeterminada").asBoolean()).isFalse();
+        assertThat(cuenta.get("archivada").asBoolean()).isFalse();
+        assertThat(resultado.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(RUTA + "/" + id);
+
+        JsonNode lista = cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn());
+        assertThat(ids(lista)).containsExactly(id);
+        assertThat(lista.get(0).get("nombre").asString()).isEqualTo("Ahorros Banco X");
+    }
+
+    /** Crear sin token responde el mismo {@code 401} que listar, y no se crea nada. */
+    @Test
+    void crear_sin_token_responde_401_sin_crear_nada() throws Exception {
+        String nombre = "Sin token " + UUID.randomUUID().toString().substring(0, 8);
+
+        MvcResult resultado = mvc.perform(post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpoValido(nombre))).andReturn();
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(401);
+        assertThat(resultado.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
+        assertThat(cuerpo(resultado).get("type").asString()).isEqualTo("/problemas/no-autenticado");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cuentas WHERE nombre = ?", Integer.class, nombre))
+                .isZero();
+    }
+
+    /**
+     * Si faltan los datos obligatorios, la respuesta es un único {@code 400} con un error por
+     * campo, ordenados por nombre de campo: la pantalla los muestra todos a la vez y la misma
+     * petición recibe siempre la misma respuesta.
+     */
+    @Test
+    void sin_datos_obligatorios_responde_400_con_un_error_por_campo() throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        MvcResult resultado = crear(ana, "{\"nombre\": \"\"}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        JsonNode error = cuerpo(resultado);
+        assertThat(error.get("type").asString()).isEqualTo("/problemas/validacion");
+        assertThat(error.get("title").asString()).isEqualTo("Datos de entrada inválidos");
+        assertThat(error.get("detail").asString()).isEqualTo("Revisa los campos indicados.");
+        assertThat(erroresPorCampo(error)).containsExactly(
+                "fechaInicio: La fecha de inicio es obligatoria",
+                "nombre: El nombre es obligatorio",
+                "saldoInicial: El saldo inicial es obligatorio",
+                "tipo: El tipo de cuenta es obligatorio");
+        assertThat(cuentasDe(ana)).isZero();
+    }
+
+    /**
+     * Un dato con buena forma JSON pero fuera de las reglas responde {@code 400} con el error de
+     * ese campo. El mensaje dice qué se esperaba, pero nunca repite el valor enviado.
+     *
+     * <p>Qué es {@code @CsvSource}: da a la prueba una fila de datos por ejecución; aquí cada
+     * columna va separada por {@code |}.</p>
+     *
+     * @param campo   campo que se estropea
+     * @param valor   valor JSON que se envía en ese campo
+     * @param mensaje mensaje esperado para ese campo
+     */
+    @ParameterizedTest(name = "{0} = {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            saldoInicial | 1.505         | El saldo inicial admite como máximo 12 dígitos enteros y 2 decimales
+            saldoInicial | 1000000000000 | El saldo inicial admite como máximo 12 dígitos enteros y 2 decimales
+            nombre       | LARGO_61      | El nombre admite como máximo 60 caracteres
+            """)
+    void un_dato_fuera_de_las_reglas_responde_400_sin_repetir_el_valor(
+            String campo, String valor, String mensaje) throws Exception {
+        UUID ana = UUID.randomUUID();
+        String enviado = "LARGO_61".equals(valor) ? "\"" + "n".repeat(61) + "\"" : valor;
+        String json = cuerpoValido("Ahorros")
+                .replaceFirst("\"" + campo + "\": [^,}]+", "\"" + campo + "\": " + enviado);
+        assertThat(json).contains(enviado);
+
+        MvcResult resultado = crear(ana, json);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(erroresPorCampo(cuerpo(resultado))).containsExactly(campo + ": " + mensaje);
+        assertThat(resultado.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .doesNotContain(enviado.replace("\"", ""));
+        assertThat(cuentasDe(ana)).isZero();
+    }
+
+    /**
+     * Un cuerpo que no se puede convertir en la solicitud responde {@code 400} y no crea nada:
+     * JSON mal escrito, un tipo de cuenta que no existe o un campo que la solicitud no tiene.
+     *
+     * @param json el cuerpo enviado
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "{\"tipo\": \"AHORROS\", \"nombre\": ",
+            "{\"tipo\": \"XYZ\", \"nombre\": \"Ahorros\", \"saldoInicial\": 0, \"fechaInicio\": \"2026-01-01\"}",
+            "{\"tipo\": \"AHORROS\", \"nombre\": \"Ahorros\", \"saldoInicial\": 0, \"fechaInicio\": \"2026-01-01\", \"color\": \"rojo\"}"})
+    void un_cuerpo_ilegible_responde_400_sin_crear_nada(String json) throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        MvcResult resultado = crear(ana, json);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(cuerpo(resultado).get("type").asString()).isEqualTo("/problemas/validacion");
+        assertThat(cuentasDe(ana)).isZero();
+    }
+
+    /**
+     * El dueño no se puede fijar desde el cuerpo: una solicitud que trae {@code usuarioId}
+     * responde {@code 400} y no crea ninguna cuenta, ni a nombre de quien llama ni a nombre de
+     * la persona indicada.
+     */
+    @Test
+    void rechaza_el_dueno_enviado_en_el_cuerpo_sin_crear_nada() throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID victima = UUID.randomUUID();
+        String json = cuerpoValido("Robada").replace("{", "{\"usuarioId\": \"" + victima + "\", ");
+
+        MvcResult resultado = crear(ana, json);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(cuerpo(resultado).get("detail").asString())
+                .isEqualTo("La solicitud contiene un campo que no está permitido.");
+        assertThat(cuentasDe(ana)).isZero();
+        assertThat(cuentasDe(victima)).isZero();
+    }
+
+    /**
+     * Repetir un nombre que la persona ya usa, aunque cambien las mayúsculas, responde
+     * {@code 409} con el código {@code NOMBRE_REPETIDO} y no crea la segunda cuenta.
+     */
+    @Test
+    void un_nombre_repetido_responde_409() throws Exception {
+        UUID ana = UUID.randomUUID();
+        assertThat(crear(ana, cuerpoValido("Ahorros")).getResponse().getStatus()).isEqualTo(201);
+
+        MvcResult resultado = crear(ana, cuerpoValido("AHORROS"));
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(409);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        JsonNode error = cuerpo(resultado);
+        assertThat(error.get("type").asString()).isEqualTo("/problemas/conflicto");
+        assertThat(error.get("title").asString()).isEqualTo("Conflicto con el estado actual");
+        assertThat(error.get("status").asInt()).isEqualTo(409);
+        assertThat(error.get("detail").asString()).isEqualTo("Ya tienes una cuenta con ese nombre.");
+        assertThat(error.get("codigo").asString()).isEqualTo("NOMBRE_REPETIDO");
+        assertThat(cuentasDe(ana)).isEqualTo(1);
+    }
+
+    /**
+     * Pedir una segunda cuenta predeterminada responde {@code 409} con el código
+     * {@code PREDETERMINADA_EXISTENTE}: la primera sigue siendo la predeterminada y la segunda
+     * no se crea.
+     */
+    @Test
+    void una_segunda_predeterminada_responde_409() throws Exception {
+        UUID ana = UUID.randomUUID();
+        assertThat(crear(ana, cuerpoPredeterminado("Nomina")).getResponse().getStatus()).isEqualTo(201);
+
+        MvcResult resultado = crear(ana, cuerpoPredeterminado("Ahorros"));
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(409);
+        JsonNode error = cuerpo(resultado);
+        assertThat(error.get("detail").asString()).isEqualTo("Ya tienes una cuenta predeterminada.");
+        assertThat(error.get("codigo").asString()).isEqualTo("PREDETERMINADA_EXISTENTE");
+        assertThat(jdbc.queryForList(
+                "SELECT nombre FROM cuentas WHERE usuario_ref = ? AND predeterminada", String.class, ana))
+                .containsExactly("Nomina");
+        assertThat(cuentasDe(ana)).isEqualTo(1);
+    }
+
+    /** El nombre es único por persona: dos personas crean el mismo y cada una ve solo la suya. */
+    @Test
+    void dos_personas_pueden_crear_el_mismo_nombre_y_cada_una_ve_la_suya() throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID luis = UUID.randomUUID();
+
+        MvcResult deAna = crear(ana, cuerpoValido("Ahorros"));
+        MvcResult deLuis = crear(luis, cuerpoValido("Ahorros"));
+
+        assertThat(deAna.getResponse().getStatus()).isEqualTo(201);
+        assertThat(deLuis.getResponse().getStatus()).isEqualTo(201);
+        String idDeAna = cuerpo(deAna).get("id").asString();
+        String idDeLuis = cuerpo(deLuis).get("id").asString();
+        assertThat(idDeAna).isNotEqualTo(idDeLuis);
+        assertThat(ids(cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn()))).containsExactly(idDeAna);
+        assertThat(ids(cuerpo(mvc.perform(get(RUTA).with(tokenDe(luis))).andReturn()))).containsExactly(idDeLuis);
+    }
+
+    /**
+     * Lo que queda en la tabla: la fila es del {@code sub} del token, el nombre está guardado
+     * sin los espacios sobrantes, el saldo con dos decimales y, si no se envió
+     * {@code predeterminada}, queda en {@code false}.
+     */
+    @Test
+    void guarda_la_cuenta_a_nombre_del_token_con_el_nombre_limpio_y_sin_predeterminar() throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        MvcResult resultado = crear(ana, cuerpoValido("   Cartera  "));
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
+        Map<String, Object> fila = jdbc.queryForMap(
+                "SELECT usuario_ref, nombre, saldo_inicial, predeterminada, archivada FROM cuentas WHERE id = ?",
+                UUID.fromString(cuerpo(resultado).get("id").asString()));
+        assertThat(fila.get("usuario_ref")).isEqualTo(ana);
+        assertThat(fila.get("nombre")).isEqualTo("Cartera");
+        assertThat(fila.get("saldo_inicial")).isEqualTo(new BigDecimal("-25.50"));
+        assertThat(fila.get("predeterminada")).isEqualTo(false);
+        assertThat(fila.get("archivada")).isEqualTo(false);
+    }
+
     // ---------- Ayudas ----------
+
+    /* Envía la petición de alta con el token de la persona indicada. */
+    private MvcResult crear(UUID usuario, String json) throws Exception {
+        return mvc.perform(post(RUTA).with(tokenDe(usuario))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json)).andReturn();
+    }
+
+    /* Un cuerpo correcto, sin predeterminada; cada prueba cambia solo lo que quiere estropear. */
+    private static String cuerpoValido(String nombre) {
+        return "{\"tipo\": \"EFECTIVO\", \"nombre\": \"%s\", \"saldoInicial\": -25.5, \"fechaInicio\": \"2026-01-01\"}"
+                .formatted(nombre);
+    }
+
+    private static String cuerpoPredeterminado(String nombre) {
+        return cuerpoValido(nombre).replace("}", ", \"predeterminada\": true}");
+    }
+
+    private int cuentasDe(UUID usuario) {
+        return jdbc.queryForObject("SELECT count(*) FROM cuentas WHERE usuario_ref = ?", Integer.class, usuario);
+    }
+
+    /* Cada error por campo como "campo: mensaje", en el orden en que llegó. */
+    private static List<String> erroresPorCampo(JsonNode error) {
+        List<String> errores = new ArrayList<>();
+        error.get("errores").forEach(e -> errores.add(e.get("campo").asString() + ": " + e.get("mensaje").asString()));
+        return errores;
+    }
+
+    private static List<String> ids(JsonNode cuentas) {
+        List<String> ids = new ArrayList<>();
+        cuentas.forEach(cuenta -> ids.add(cuenta.get("id").asString()));
+        return ids;
+    }
 
     /* Simula un token ya validado cuyo dato sub es la persona indicada. */
     private static org.springframework.test.web.servlet.request.RequestPostProcessor tokenDe(UUID usuario) {

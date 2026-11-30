@@ -1,12 +1,14 @@
 package com.smartkash.finanzas.cuentas.adaptadores.persistencia;
 
 import com.smartkash.finanzas.PruebaConContenedores;
+import com.smartkash.finanzas.cuentas.dominio.ConflictoDeCuenta;
 import com.smartkash.finanzas.cuentas.dominio.Cuenta;
 import com.smartkash.finanzas.cuentas.dominio.TipoDeCuenta;
 import com.smartkash.finanzas.cuentas.puertos.RepositorioCuentas;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
@@ -146,6 +149,129 @@ class RepositorioCuentasJpaTest extends PruebaConContenedores {
 
         assertThat(cuentas).extracting(Cuenta::nombre, Cuenta::archivada)
                 .containsExactly(tuple("Activa", false), tuple("Vieja", true));
+    }
+
+    // ---------- Guardar ----------
+
+    /**
+     * Lo que se guarda se relee idéntico: mismos datos, a nombre del dueño indicado y con el
+     * saldo en dos decimales. La comparación es con {@code equals} del record, que también mira
+     * la cantidad de decimales; si la cuenta no se normalizara, 1000000 y 1000000.00 no
+     * coincidirían.
+     */
+    @Test
+    void guardar_y_releer_devuelve_la_misma_cuenta() {
+        UUID usuario = UUID.randomUUID();
+        Cuenta nueva = new Cuenta(UUID.randomUUID(), TipoDeCuenta.AHORROS, "Ahorros Banco X",
+                new BigDecimal("1000000"), LocalDate.of(2026, 3, 15), true, false);
+
+        Cuenta guardada = repositorio.guardar(usuario, nueva);
+
+        assertThat(guardada).isEqualTo(nueva);
+        assertThat(guardada.saldoInicial()).isEqualTo(new BigDecimal("1000000.00"));
+        assertThat(repositorio.buscarCuentasUsuario(usuario)).containsExactly(nueva);
+        assertThat(jdbc.queryForObject("SELECT usuario_ref FROM cuentas WHERE id = ?", UUID.class, nueva.id()))
+                .isEqualTo(usuario);
+    }
+
+    /**
+     * La comprobación de nombre no distingue mayúsculas y solo mira las cuentas del dueño
+     * indicado: el nombre de otra persona no cuenta.
+     */
+    @Test
+    void existe_nombre_ignora_mayusculas_y_es_por_dueno() {
+        UUID usuario = UUID.randomUUID();
+        UUID otroUsuario = UUID.randomUUID();
+        insertarCuenta(usuario, "Ahorros", false);
+        insertarCuenta(otroUsuario, "Cartera", false);
+
+        assertThat(repositorio.existeNombre(usuario, "AHORROS")).isTrue();
+        assertThat(repositorio.existeNombre(usuario, "ahorros")).isTrue();
+        assertThat(repositorio.existeNombre(usuario, "Cartera")).isFalse();
+        assertThat(repositorio.existeNombre(otroUsuario, "Ahorros")).isFalse();
+    }
+
+    /** La comprobación de predeterminada solo mira las cuentas del dueño indicado. */
+    @Test
+    void existe_predeterminada_es_por_dueno() {
+        UUID conPredeterminada = UUID.randomUUID();
+        UUID sinPredeterminada = UUID.randomUUID();
+        repositorio.guardar(conPredeterminada, cuenta("Principal", true));
+        repositorio.guardar(sinPredeterminada, cuenta("Secundaria", false));
+
+        assertThat(repositorio.existePredeterminada(conPredeterminada)).isTrue();
+        assertThat(repositorio.existePredeterminada(sinPredeterminada)).isFalse();
+    }
+
+    // ---------- Carreras: lo que impide la base de datos ----------
+
+    /**
+     * Simula dos peticiones simultáneas que pasaron la comprobación previa: se llama directo al
+     * adaptador dos veces con el mismo nombre (cambiando mayúsculas). El índice único rechaza la
+     * segunda y el adaptador lo convierte en el conflicto de nombre repetido, conservando el
+     * fallo original como causa para el registro. Solo queda una fila.
+     */
+    @Test
+    void un_nombre_repetido_que_llega_a_la_base_es_un_conflicto() {
+        UUID usuario = UUID.randomUUID();
+        repositorio.guardar(usuario, cuenta("Ahorros", false));
+
+        assertThatThrownBy(() -> repositorio.guardar(usuario, cuenta("AHORROS", false)))
+                .isInstanceOfSatisfying(ConflictoDeCuenta.class, conflicto -> {
+                    assertThat(conflicto.motivo()).isEqualTo(ConflictoDeCuenta.Motivo.NOMBRE_REPETIDO);
+                    assertThat(conflicto.getCause()).isInstanceOf(DataIntegrityViolationException.class);
+                    assertThat(conflicto.getCause().getMessage()).contains("ix_cuentas_nombre");
+                });
+        assertThat(repositorio.buscarCuentasUsuario(usuario)).hasSize(1);
+    }
+
+    /** Lo mismo con dos cuentas predeterminadas del mismo dueño. */
+    @Test
+    void una_segunda_predeterminada_que_llega_a_la_base_es_un_conflicto() {
+        UUID usuario = UUID.randomUUID();
+        repositorio.guardar(usuario, cuenta("Principal", true));
+
+        assertThatThrownBy(() -> repositorio.guardar(usuario, cuenta("Otra", true)))
+                .isInstanceOfSatisfying(ConflictoDeCuenta.class, conflicto -> {
+                    assertThat(conflicto.motivo()).isEqualTo(ConflictoDeCuenta.Motivo.PREDETERMINADA_EXISTENTE);
+                    assertThat(conflicto.getCause()).isInstanceOf(DataIntegrityViolationException.class);
+                    assertThat(conflicto.getCause().getMessage()).contains("ix_cuentas_predeterminada");
+                });
+        assertThat(repositorio.buscarCuentasUsuario(usuario)).hasSize(1);
+    }
+
+    /**
+     * Una violación que no es de esos dos índices no se disfraza de conflicto: sale tal cual,
+     * porque es un error real del programa y debe verse como tal.
+     *
+     * <p>Cómo se provoca: el dominio no permite crear un tipo inválido, así que se estrecha por
+     * un momento la restricción de la tabla con SQL para que deje fuera las billeteras, y se
+     * guarda una. La restricción original se repone al terminar, pase lo que pase, con el mismo
+     * nombre que le dio la migración.</p>
+     */
+    @Test
+    void otra_violacion_de_la_base_no_se_traduce() {
+        jdbc.execute("ALTER TABLE cuentas DROP CONSTRAINT cuentas_tipo_check");
+        jdbc.execute("ALTER TABLE cuentas ADD CONSTRAINT cuentas_tipo_check "
+                + "CHECK (tipo IN ('EFECTIVO', 'AHORROS', 'CORRIENTE')) NOT VALID");
+        try {
+            Cuenta billetera = new Cuenta(UUID.randomUUID(), TipoDeCuenta.BILLETERA, "Monedero",
+                    BigDecimal.ZERO, FECHA, false, false);
+
+            assertThatThrownBy(() -> repositorio.guardar(UUID.randomUUID(), billetera))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .isNotInstanceOf(ConflictoDeCuenta.class)
+                    .hasMessageContaining("cuentas_tipo_check");
+        } finally {
+            jdbc.execute("ALTER TABLE cuentas DROP CONSTRAINT cuentas_tipo_check");
+            jdbc.execute("ALTER TABLE cuentas ADD CONSTRAINT cuentas_tipo_check "
+                    + "CHECK (tipo IN ('EFECTIVO', 'AHORROS', 'CORRIENTE', 'BILLETERA'))");
+        }
+    }
+
+    private static Cuenta cuenta(String nombre, boolean predeterminada) {
+        return new Cuenta(UUID.randomUUID(), TipoDeCuenta.AHORROS, nombre, BigDecimal.ZERO, FECHA,
+                predeterminada, false);
     }
 
     /**

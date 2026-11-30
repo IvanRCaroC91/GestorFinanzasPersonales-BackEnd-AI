@@ -30,6 +30,7 @@ public final class Problemas {
 
     private static final URI TIPO_VALIDACION = URI.create("/problemas/validacion");
     private static final URI TIPO_REGLA_NEGOCIO = URI.create("/problemas/regla-negocio");
+    private static final URI TIPO_CONFLICTO = URI.create("/problemas/conflicto");
     private static final URI TIPO_NO_AUTENTICADO = URI.create("/problemas/no-autenticado");
     private static final URI TIPO_DEMASIADAS_SOLICITUDES = URI.create("/problemas/demasiadas-solicitudes");
     private static final URI TIPO_INTERNO = URI.create("/problemas/interno");
@@ -71,6 +72,26 @@ public final class Problemas {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detalle);
         problema.setType(TIPO_REGLA_NEGOCIO);
         problema.setTitle("La operación incumple una regla de negocio");
+        problema.setProperty(CODIGO, codigo);
+        return problema;
+    }
+
+    /**
+     * Crea el error de conflicto con el estado actual de los datos, con código HTTP 409.
+     *
+     * <p>Se diferencia del error de validación (400) en que los datos están bien escritos, pero
+     * chocan con algo que ya existe: por ejemplo, una cuenta con un nombre que la persona ya
+     * usó. El {@code codigo} dice cuál fue el choque, para que la pantalla pueda reaccionar sin
+     * interpretar el texto.</p>
+     *
+     * @param detalle explicación para la persona
+     * @param codigo  identificador del conflicto, en mayúsculas y con guiones bajos
+     * @return el error listo para devolverse
+     */
+    public static ProblemDetail conflicto(String detalle, String codigo) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detalle);
+        problema.setType(TIPO_CONFLICTO);
+        problema.setTitle("Conflicto con el estado actual");
         problema.setProperty(CODIGO, codigo);
         return problema;
     }
