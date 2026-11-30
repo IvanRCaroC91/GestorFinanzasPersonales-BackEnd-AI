@@ -2,6 +2,7 @@ package com.smartkash.finanzas.cuentas.dominio;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
@@ -18,6 +19,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  * <p>Qué comprueban: que no puede existir una cuenta con datos inválidos. El constructor
  * compacto del {@code record} es la única puerta de entrada, así que basta con intentar crear
  * cuentas con datos buenos y malos y ver qué pasa.</p>
+ *
+ * <p>Qué es {@code @CsvSource}: da a una prueba parametrizada varias filas de valores separados
+ * por comas; cada fila es una ejecución.</p>
  *
  * <p>Son pruebas de dominio: no arrancan Spring ni tocan la base de datos, por eso tardan
  * milisegundos.</p>
@@ -81,18 +85,86 @@ class CuentaTest {
         assertThat(cuentaConNombre(nombre).nombre()).hasSize(60);
     }
 
+    // ---------- Saldo inicial ----------
+
     /**
      * Una cuenta corriente puede empezar en descubierto, así que el saldo inicial negativo es
      * válido y se conserva tal cual, céntimos incluidos.
      */
     @Test
     void acepta_un_saldo_inicial_negativo() {
-        BigDecimal saldo = new BigDecimal("-150.75");
-
-        Cuenta cuenta = new Cuenta(ID, TipoDeCuenta.CORRIENTE, "Banco", saldo, FECHA, false, false);
-
-        assertThat(cuenta.saldoInicial()).isEqualByComparingTo("-150.75");
+        assertThat(cuentaConSaldo("-150.75").saldoInicial()).isEqualTo(new BigDecimal("-150.75"));
     }
+
+    /** Empezar sin dinero es lo más común: el saldo cero es válido y queda como 0,00. */
+    @Test
+    void acepta_un_saldo_inicial_cero() {
+        assertThat(cuentaConSaldo("0").saldoInicial()).isEqualTo(new BigDecimal("0.00"));
+    }
+
+    /**
+     * El saldo siempre queda con exactamente dos decimales, venga como venga: sin decimales, con
+     * uno o con ceros de más que no cambian el valor.
+     *
+     * <p>Se compara con {@code isEqualTo} y no por valor a propósito: así se comprueba también
+     * la escala (la cantidad de decimales), que es justo lo que se normaliza.</p>
+     *
+     * @param escrito  saldo tal como llega
+     * @param esperado saldo tal como debe quedar
+     */
+    @ParameterizedTest(name = "{0} queda como {1}")
+    @CsvSource({"100, 100.00", "7.5, 7.50", "1.500, 1.50", "-3, -3.00"})
+    void deja_el_saldo_siempre_con_dos_decimales(String escrito, String esperado) {
+        BigDecimal saldo = cuentaConSaldo(escrito).saldoInicial();
+
+        assertThat(saldo).isEqualTo(new BigDecimal(esperado));
+        assertThat(saldo.scale()).isEqualTo(Cuenta.DECIMALES_DEL_SALDO);
+    }
+
+    /**
+     * Por la normalización, dos cuentas con los mismos datos son iguales aunque el saldo se
+     * escribiera {@code 100} en una y {@code 100.00} en otra. Sin ella, {@code BigDecimal} las
+     * daría por distintas: compara también la cantidad de decimales. Es lo que permite que una
+     * cuenta sea idéntica antes y después de pasar por la base de datos.
+     */
+    @Test
+    void cien_y_cien_con_dos_decimales_dan_cuentas_iguales() {
+        assertThat(cuentaConSaldo("100")).isEqualTo(cuentaConSaldo("100.00"));
+    }
+
+    /**
+     * Un tercer decimal que no es cero se rechaza en lugar de redondearse: el dinero nunca se
+     * redondea en silencio. 1,505 no se convierte en 1,51.
+     */
+    @Test
+    void rechaza_un_saldo_con_tres_decimales() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> cuentaConSaldo("1.505"))
+                .withMessageContaining("decimales");
+    }
+
+    /** El mayor saldo admitido, doce dígitos enteros y dos decimales, es válido. */
+    @Test
+    void acepta_el_mayor_saldo_admitido() {
+        assertThat(cuentaConSaldo("999999999999.99").saldoInicial())
+                .isEqualTo(new BigDecimal("999999999999.99"));
+    }
+
+    /**
+     * Trece dígitos enteros se rechazan, también en negativo: superan lo que admite la columna
+     * de la tabla y lo que acepta la API.
+     *
+     * @param saldo saldo con trece dígitos enteros
+     */
+    @ParameterizedTest(name = "rechaza {0}")
+    @ValueSource(strings = {"1000000000000", "-1000000000000.00"})
+    void rechaza_un_saldo_con_trece_digitos_enteros(String saldo) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> cuentaConSaldo(saldo))
+                .withMessageContaining("enteros");
+    }
+
+    // ---------- Datos obligatorios ----------
 
     /**
      * Cada dato obligatorio que falta se rechaza al crear la cuenta, y el mensaje dice cuál.
@@ -114,6 +186,24 @@ class CuentaTest {
                         false,
                         false))
                 .withMessageContaining("obligatori");
+    }
+
+    /**
+     * Los mensajes de los dos datos que la persona escribe dicen exactamente qué falta, sin
+     * errores de redacción: pueden acabar en un registro que alguien tenga que leer.
+     */
+    @Test
+    void los_mensajes_del_saldo_y_la_fecha_ausentes_son_claros() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", null, FECHA, false, false))
+                .withMessage("El saldo inicial es obligatorio");
+        assertThatNullPointerException()
+                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", BigDecimal.ZERO, null, false, false))
+                .withMessage("La fecha de inicio es obligatoria");
+    }
+
+    private static Cuenta cuentaConSaldo(String saldo) {
+        return new Cuenta(ID, TipoDeCuenta.CORRIENTE, "Banco", new BigDecimal(saldo), FECHA, false, false);
     }
 
     private static Cuenta cuentaConNombre(String nombre) {

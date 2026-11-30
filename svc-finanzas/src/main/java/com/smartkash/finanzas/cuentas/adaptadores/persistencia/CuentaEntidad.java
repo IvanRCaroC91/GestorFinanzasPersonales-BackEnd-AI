@@ -16,8 +16,12 @@ import java.util.UUID;
  * Cada objeto es una fila y cada campo una columna. No es la clase de negocio {@code Cuenta}: aquella contiene las
  * reglas y no sabe nada de la base de datos; esta solo describe cómo está guardada.</p>
  *
- * <p>Solo lectura por ahora: no tiene métodos que cambien valores, así que una fila leída no puede modificarse por accidente.
- * El tipo se guarda como texto, tal como está en la tabla; quien lo convierte al tipo del negocio es el adaptador del repositorio.</p>
+ * <p>Sin métodos que cambien valores: una fila, una vez creada o leída, no puede modificarse
+ * por accidente. El tipo se guarda como texto, tal como está en la tabla; quien lo convierte
+ * al tipo del negocio es el adaptador del repositorio.</p>
+ *
+ * <p>Las columnas de fechas de control y de versión no se mapean: las rellena la base de datos
+ * con su valor por defecto.</p>
  *
  * <p>Regla: al arrancar, se comprueba que estas columnas existen en la tabla que creó la
  * migración; si no existen, el servicio no arranca.</p>
@@ -52,6 +56,33 @@ class CuentaEntidad {
 
     /** JPA exige un constructor sin parámetros para poder crear el objeto al leer una fila. */
     protected CuentaEntidad() {
+    }
+
+    /**
+     * Crea una fila nueva con todos sus datos.
+     *
+     * <p>Es del paquete (sin {@code public}) porque solo {@link RepositorioCuentasJpa}, que está
+     * en esta misma carpeta, debe poder crear filas.</p>
+     *
+     * @param id             identificador de la cuenta
+     * @param usuarioRef     dueño de la cuenta
+     * @param tipo           tipo, como texto
+     * @param nombre         nombre visible
+     * @param saldoInicial   saldo en la fecha de inicio
+     * @param fechaInicio    fecha desde la que se calcula el saldo
+     * @param predeterminada si es la cuenta predeterminada
+     * @param archivada      si está archivada
+     */
+    CuentaEntidad(UUID id, UUID usuarioRef, String tipo, String nombre, BigDecimal saldoInicial,
+                  LocalDate fechaInicio, boolean predeterminada, boolean archivada) {
+        this.id = id;
+        this.usuarioRef = usuarioRef;
+        this.tipo = tipo;
+        this.nombre = nombre;
+        this.saldoInicial = saldoInicial;
+        this.fechaInicio = fechaInicio;
+        this.predeterminada = predeterminada;
+        this.archivada = archivada;
     }
 
     /** @return identificador de la cuenta */

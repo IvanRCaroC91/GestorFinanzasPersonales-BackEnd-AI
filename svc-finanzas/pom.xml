@@ -32,6 +32,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Validación de los datos que llegan en las solicitudes: permite marcar campos
+             con @NotBlank, @Size, @Digits... y que Spring los compruebe antes de llamar al caso de uso. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
         <!-- Cliente de descubrimiento: al arrancar, el servicio se anota en Eureka con su
              nombre y su direccion, y el gateway lo encuentra por ese nombre. La version
              la fija la lista de Spring Cloud del pom raiz. -->
