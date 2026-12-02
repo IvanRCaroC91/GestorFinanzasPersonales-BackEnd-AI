@@ -181,6 +181,35 @@ class RecorridoConTokenRealTest extends PruebaConContenedores {
         assertThat(lista.body()).contains("\"nombre\":\"Banco real\"");
     }
 
+    /**
+     * De punta a punta por la red, con un token firmado: la persona crea una cuenta, la
+     * renombra, la archiva usando la versión que le devolvió cada paso y comprueba que deja de
+     * verla en el listado normal, pero sí la ve al pedir también las archivadas.
+     */
+    @Test
+    void con_un_token_firmado_crea_renombra_archiva_y_lista() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String token = firmar(CLAVE, datosValidos(ana, Instant.now()).build());
+        HttpResponse<String> creada = enviar("/api/v1/cuentas", token, """
+                {"tipo": "AHORROS", "nombre": "Para editar", "saldoInicial": 0, "fechaInicio": "2026-02-01"}
+                """);
+        assertThat(creada.statusCode()).isEqualTo(201);
+        String ruta = creada.headers().firstValue("Location").orElseThrow();
+
+        HttpResponse<String> renombrada = editar(ruta, token, "{\"nombre\": \"Editada\", \"version\": 0}");
+
+        assertThat(renombrada.statusCode()).isEqualTo(200);
+        assertThat(renombrada.body()).contains("\"nombre\":\"Editada\"", "\"version\":1");
+
+        HttpResponse<String> archivada = editar(ruta, token, "{\"archivada\": true, \"version\": 1}");
+
+        assertThat(archivada.statusCode()).isEqualTo(200);
+        assertThat(archivada.body()).contains("\"archivada\":true", "\"version\":2");
+        assertThat(pedir("/api/v1/cuentas", token).body()).doesNotContain("Editada");
+        assertThat(pedir("/api/v1/cuentas?incluirArchivadas=true", token).body())
+                .contains("\"nombre\":\"Editada\"", "\"archivada\":true");
+    }
+
     // ---------- Ayudas ----------
 
     private HttpResponse<String> pedir(String ruta, String token) throws Exception {
@@ -196,6 +225,15 @@ class RecorridoConTokenRealTest extends PruebaConContenedores {
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                .build();
+        return cliente.send(peticion, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private HttpResponse<String> editar(String ruta, String token, String json) throws Exception {
+        HttpRequest peticion = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                 .build();
         return cliente.send(peticion, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }

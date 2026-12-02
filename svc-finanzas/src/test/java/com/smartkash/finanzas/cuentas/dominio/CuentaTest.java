@@ -20,6 +20,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  * compacto del {@code record} es la única puerta de entrada, así que basta con intentar crear
  * cuentas con datos buenos y malos y ver qué pasa.</p>
  *
+ * <p>También comprueban el comportamiento de la cuenta (renombrar, archivar, reactivar): cada
+ * cambio devuelve una cuenta nueva, pasa por las mismas reglas que al crearla y deja la
+ * original sin tocar.</p>
+ *
  * <p>Qué es {@code @CsvSource}: da a una prueba parametrizada varias filas de valores separados
  * por comas; cada fila es una ejecución.</p>
  *
@@ -184,7 +188,8 @@ class CuentaTest {
                         campo.equals("saldoInicial") ? null : BigDecimal.ZERO,
                         campo.equals("fechaInicio") ? null : FECHA,
                         false,
-                        false))
+                        false,
+                        0L))
                 .withMessageContaining("obligatori");
     }
 
@@ -195,18 +200,124 @@ class CuentaTest {
     @Test
     void los_mensajes_del_saldo_y_la_fecha_ausentes_son_claros() {
         assertThatNullPointerException()
-                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", null, FECHA, false, false))
+                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", null, FECHA, false, false, 0L))
                 .withMessage("El saldo inicial es obligatorio");
         assertThatNullPointerException()
-                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", BigDecimal.ZERO, null, false, false))
+                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", BigDecimal.ZERO, null, false, false, 0L))
                 .withMessage("La fecha de inicio es obligatoria");
     }
 
+    // ---------- Versión ----------
+
+    /**
+     * La versión cuenta cuántas veces se ha cambiado la cuenta y nunca baja de cero: una
+     * negativa solo puede venir de un error del programa, así que se rechaza al crearla.
+     */
+    @Test
+    void rechaza_una_version_negativa() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Cuenta(ID, TipoDeCuenta.AHORROS, "Ahorros", BigDecimal.ZERO, FECHA,
+                        false, false, -1L))
+                .withMessageContaining("versión");
+    }
+
+    // ---------- Renombrar ----------
+
+    /**
+     * Renombrar devuelve una cuenta nueva y deja la original intacta: un {@code record} no se
+     * puede modificar, y así quien tenga la cuenta anterior nunca ve un cambio a medias. El resto
+     * de los datos, versión incluida, pasa sin tocar: subir la versión es cosa de la base de
+     * datos al guardar, no del dominio.
+     */
+    @Test
+    void renombrar_devuelve_una_cuenta_nueva_sin_tocar_la_original() {
+        Cuenta original = cuentaCompleta();
+
+        Cuenta renombrada = original.renombrar("Banco nuevo");
+
+        assertThat(renombrada).isNotSameAs(original);
+        assertThat(renombrada.nombre()).isEqualTo("Banco nuevo");
+        assertThat(original.nombre()).isEqualTo("Banco");
+        assertThat(renombrada)
+                .usingRecursiveComparison()
+                .ignoringFields("nombre")
+                .isEqualTo(original);
+    }
+
+    /** El nombre nuevo pasa por las mismas reglas que al crear: pierde los espacios sobrantes. */
+    @Test
+    void renombrar_quita_los_espacios_sobrantes() {
+        assertThat(cuentaCompleta().renombrar("  Banco nuevo  ").nombre()).isEqualTo("Banco nuevo");
+    }
+
+    /**
+     * Un nombre nuevo vacío, en blanco o demasiado largo se rechaza igual que al crear la
+     * cuenta: renombrar no es una puerta trasera para saltarse las reglas.
+     *
+     * @param nombre nombre inválido
+     */
+    @ParameterizedTest(name = "rechaza [{0}]")
+    @ValueSource(strings = {"", "   ", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void renombrar_rechaza_un_nombre_invalido(String nombre) {
+        Cuenta original = cuentaCompleta();
+
+        assertThatIllegalArgumentException().isThrownBy(() -> original.renombrar(nombre));
+        assertThat(original.nombre()).isEqualTo("Banco");
+    }
+
+    /** Renombrar sin nombre es un error del programa y se rechaza como cualquier dato ausente. */
+    @Test
+    void renombrar_rechaza_un_nombre_nulo() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> cuentaCompleta().renombrar(null))
+                .withMessageContaining("nombre");
+    }
+
+    // ---------- Archivar y reactivar ----------
+
+    /**
+     * Archivar devuelve una cuenta nueva marcada como archivada, con todo lo demás igual, y no
+     * toca la original.
+     */
+    @Test
+    void archivar_devuelve_una_cuenta_nueva_sin_tocar_la_original() {
+        Cuenta original = cuentaCompleta();
+
+        Cuenta archivada = original.archivar();
+
+        assertThat(archivada.archivada()).isTrue();
+        assertThat(original.archivada()).isFalse();
+        assertThat(archivada)
+                .usingRecursiveComparison()
+                .ignoringFields("archivada")
+                .isEqualTo(original);
+    }
+
+    /** Reactivar es el camino de vuelta: quita la marca de archivada sin tocar la original. */
+    @Test
+    void reactivar_devuelve_una_cuenta_nueva_sin_tocar_la_original() {
+        Cuenta archivada = cuentaCompleta().archivar();
+
+        Cuenta reactivada = archivada.reactivar();
+
+        assertThat(reactivada.archivada()).isFalse();
+        assertThat(archivada.archivada()).isTrue();
+        assertThat(reactivada).isEqualTo(cuentaCompleta());
+    }
+
+    /**
+     * Cuenta con valores distintos de los de por defecto (versión 7, predeterminada, saldo
+     * negativo) para que un dato que se pierda al renombrar o archivar no pase desapercibido.
+     */
+    private static Cuenta cuentaCompleta() {
+        return new Cuenta(ID, TipoDeCuenta.CORRIENTE, "Banco", new BigDecimal("-20.50"), FECHA, true, false, 7L);
+    }
+
     private static Cuenta cuentaConSaldo(String saldo) {
-        return new Cuenta(ID, TipoDeCuenta.CORRIENTE, "Banco", new BigDecimal(saldo), FECHA, false, false);
+        return new Cuenta(ID, TipoDeCuenta.CORRIENTE, "Banco", new BigDecimal(saldo), FECHA, false, false, 0L);
     }
 
     private static Cuenta cuentaConNombre(String nombre) {
-        return new Cuenta(ID, TipoDeCuenta.AHORROS, nombre, BigDecimal.ZERO, FECHA, false, false);
+        return new Cuenta(ID, TipoDeCuenta.AHORROS, nombre, BigDecimal.ZERO, FECHA, false, false, 0L);
     }
 }

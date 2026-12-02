@@ -30,10 +30,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Comprueba las rutas que listan y crean cuentas: seguridad, dueño de los datos, validación de
+ * Comprueba las rutas que listan, crean y editan cuentas: seguridad, dueño de los datos, validación de
  * la entrada, conflictos y forma del JSON.
  *
  * <p>Qué hace: arranca el servicio completo contra el PostgreSQL desechable que comparten las
@@ -128,8 +129,9 @@ class CuentasControllerTest extends PruebaConContenedores {
     }
 
     /**
-     * Devuelve solo las cuentas del dueño del token, ordenadas por nombre e incluidas las
-     * archivadas. Las de otra persona no aparecen.
+     * Devuelve solo las cuentas del dueño del token, ordenadas por nombre. Por defecto deja fuera
+     * las archivadas; con {@code incluirArchivadas=true} también las muestra. Las de otra
+     * persona no aparecen en ningún caso.
      */
     @Test
     void devuelve_solo_las_cuentas_del_dueno_del_token_ordenadas_por_nombre() throws Exception {
@@ -142,7 +144,13 @@ class CuentasControllerTest extends PruebaConContenedores {
         MvcResult resultado = mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn();
 
         assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
-        assertThat(nombres(cuerpo(resultado))).containsExactly("Ahorro", "Nomina");
+        assertThat(nombres(cuerpo(resultado))).containsExactly("Nomina");
+
+        MvcResult conArchivadas = mvc.perform(get(RUTA).with(tokenDe(ana))
+                .param("incluirArchivadas", "true")).andReturn();
+
+        assertThat(conArchivadas.getResponse().getStatus()).isEqualTo(200);
+        assertThat(nombres(cuerpo(conArchivadas))).containsExactly("Ahorro", "Nomina");
     }
 
     /**
@@ -168,7 +176,7 @@ class CuentasControllerTest extends PruebaConContenedores {
     /**
      * El JSON de cada cuenta tiene exactamente los campos del contrato, con su formato: el
      * saldo como número con sus céntimos y su signo, la fecha como {@code AAAA-MM-DD} y el tipo
-     * con su nombre. No incluye el dueño ni datos internos como la versión.
+     * con su nombre, y la versión que hay que devolver al editar. No incluye el dueño.
      */
     @Test
     void cada_cuenta_tiene_exactamente_los_campos_del_contrato() throws Exception {
@@ -187,7 +195,7 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         JsonNode cuenta = cuerpo(resultado).get(0);
         assertThat(nombresDeCampos(cuenta)).containsExactlyInAnyOrder(
-                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada");
+                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada", "version");
         assertThat(cuenta.get("id").asString()).isEqualTo(id.toString());
         assertThat(cuenta.get("tipo").asString()).isEqualTo("BILLETERA");
         assertThat(cuenta.get("nombre").asString()).isEqualTo("Monedero digital");
@@ -196,12 +204,13 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(cuenta.get("fechaInicio").asString()).isEqualTo("2025-12-31");
         assertThat(cuenta.get("predeterminada").asBoolean()).isTrue();
         assertThat(cuenta.get("archivada").asBoolean()).isFalse();
+        assertThat(cuenta.get("version").asLong()).isZero();
     }
 
     // ---------- Crear una cuenta ----------
 
     /**
-     * Crear una cuenta responde {@code 201} con la cuenta creada: los siete campos del contrato,
+     * Crear una cuenta responde {@code 201} con la cuenta creada: los ocho campos del contrato,
      * el saldo con sus dos decimales aunque se enviara sin ellos y una cabecera
      * {@code Location} relativa que apunta a la cuenta. Después, la cuenta aparece al listar.
      *
@@ -222,7 +231,7 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         JsonNode cuenta = cuerpo(resultado);
         assertThat(nombresDeCampos(cuenta)).containsExactlyInAnyOrder(
-                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada");
+                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada", "version");
         String id = cuenta.get("id").asString();
         assertThat(UUID.fromString(id)).isNotNull();
         assertThat(cuenta.get("tipo").asString()).isEqualTo("AHORROS");
@@ -232,6 +241,7 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(cuenta.get("fechaInicio").asString()).isEqualTo("2026-11-01");
         assertThat(cuenta.get("predeterminada").asBoolean()).isFalse();
         assertThat(cuenta.get("archivada").asBoolean()).isFalse();
+        assertThat(cuenta.get("version").asLong()).isZero();
         assertThat(resultado.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(RUTA + "/" + id);
 
         JsonNode lista = cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn());
@@ -440,7 +450,316 @@ class CuentasControllerTest extends PruebaConContenedores {
         assertThat(fila.get("archivada")).isEqualTo(false);
     }
 
+    // ---------- Editar una cuenta ----------
+
+    /**
+     * Renombrar responde {@code 200} con la cuenta completa, el nombre nuevo sin espacios
+     * sobrantes y la versión subida en uno. La tabla queda igual que la respuesta.
+     */
+    @Test
+    void renombra_y_responde_200_con_la_version_subida() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult resultado = editar(ana, id, "{\"nombre\": \"  Ahorros Banco X \", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
+        JsonNode cuenta = cuerpo(resultado);
+        assertThat(nombresDeCampos(cuenta)).containsExactlyInAnyOrder(
+                "id", "tipo", "nombre", "saldoInicial", "fechaInicio", "predeterminada", "archivada", "version");
+        assertThat(cuenta.get("id").asString()).isEqualTo(id);
+        assertThat(cuenta.get("nombre").asString()).isEqualTo("Ahorros Banco X");
+        assertThat(cuenta.get("version").asLong()).isEqualTo(1);
+        assertThat(cuenta.get("archivada").asBoolean()).isFalse();
+        assertThat(fila(id)).containsEntry("nombre", "Ahorros Banco X").containsEntry("version", 1L);
+    }
+
+    /**
+     * Archivar y después reactivar: cada paso responde {@code 200}, cambia la marca y sube la
+     * versión. El segundo paso usa la versión que devolvió el primero, como haría la pantalla.
+     */
+    @Test
+    void archiva_y_despues_reactiva() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult archivada = editar(ana, id, "{\"archivada\": true, \"version\": 0}");
+
+        assertThat(archivada.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cuerpo(archivada).get("archivada").asBoolean()).isTrue();
+        assertThat(cuerpo(archivada).get("version").asLong()).isEqualTo(1);
+        assertThat(fila(id)).containsEntry("archivada", true);
+
+        MvcResult reactivada = editar(ana, id, "{\"archivada\": false, \"version\": 1}");
+
+        assertThat(reactivada.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cuerpo(reactivada).get("archivada").asBoolean()).isFalse();
+        assertThat(cuerpo(reactivada).get("version").asLong()).isEqualTo(2);
+        assertThat(fila(id)).containsEntry("archivada", false);
+    }
+
+    /**
+     * Una cuenta archivada por la ruta deja de salir en el listado por defecto y vuelve a
+     * aparecer, marcada como archivada, al pedirlo con {@code incluirArchivadas=true}.
+     */
+    @Test
+    void la_archivada_sale_del_listado_por_defecto_y_aparece_con_el_filtro() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String ahorros = idDe(crear(ana, cuerpoValido("Ahorros")));
+        String cartera = idDe(crear(ana, cuerpoValido("Cartera")));
+        assertThat(editar(ana, ahorros, "{\"archivada\": true, \"version\": 0}").getResponse().getStatus())
+                .isEqualTo(200);
+
+        JsonNode porDefecto = cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn());
+        JsonNode explicitoFalso = cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))
+                .param("incluirArchivadas", "false")).andReturn());
+        JsonNode conArchivadas = cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))
+                .param("incluirArchivadas", "true")).andReturn());
+
+        assertThat(ids(porDefecto)).containsExactly(cartera);
+        assertThat(ids(explicitoFalso)).containsExactly(cartera);
+        assertThat(ids(conArchivadas)).containsExactly(ahorros, cartera);
+        assertThat(conArchivadas.get(0).get("archivada").asBoolean()).isTrue();
+    }
+
+    /**
+     * Regla de seguridad: editar la cuenta de otra persona responde exactamente lo mismo que
+     * editar una que no existe, un {@code 404} con el error estándar que no menciona el
+     * identificador (salvo en {@code instance}, que solo repite la ruta pedida).
+     * Así nadie puede averiguar qué identificadores existen. La cuenta ajena queda intacta.
+     */
+    @Test
+    void una_cuenta_ajena_y_una_inexistente_dan_el_mismo_404() throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID luis = UUID.randomUUID();
+        String deLuis = idDe(crear(luis, cuerpoValido("Ahorros")));
+        String inexistente = UUID.randomUUID().toString();
+
+        MvcResult ajena = editar(ana, deLuis, "{\"nombre\": \"Robada\", \"archivada\": true, \"version\": 0}");
+        MvcResult noExiste = editar(ana, inexistente, "{\"nombre\": \"Robada\", \"archivada\": true, \"version\": 0}");
+
+        assertThat(ajena.getResponse().getStatus()).isEqualTo(404);
+        assertThat(ajena.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        JsonNode error = cuerpo(ajena);
+        assertThat(error.get("type").asString()).isEqualTo("/problemas/no-encontrado");
+        assertThat(error.get("title").asString()).isEqualTo("Recurso no encontrado");
+        assertThat(error.get("status").asInt()).isEqualTo(404);
+        assertThat(error.get("detail").asString()).isEqualTo("No encontramos esa cuenta.");
+        // "instance" repite la ruta que la propia persona pidió; el resto del error no debe
+        // contener el identificador.
+        assertThat(sinInstancia(error).toString()).doesNotContain(deLuis);
+
+        assertThat(noExiste.getResponse().getStatus()).isEqualTo(404);
+        assertThat(sinInstancia(cuerpo(noExiste))).isEqualTo(sinInstancia(error));
+        assertThat(fila(deLuis)).containsEntry("nombre", "Ahorros").containsEntry("archivada", false)
+                .containsEntry("version", 0L).containsEntry("usuario_ref", luis);
+    }
+
+    /**
+     * Si otra pestaña ya cambió la cuenta, la versión enviada está desactualizada: responde
+     * {@code 409} con el código {@code VERSION_DESACTUALIZADA} y no pisa el cambio anterior.
+     */
+    @Test
+    void una_version_desactualizada_responde_409() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+        assertThat(editar(ana, id, "{\"nombre\": \"Primera\", \"version\": 0}").getResponse().getStatus())
+                .isEqualTo(200);
+
+        MvcResult resultado = editar(ana, id, "{\"nombre\": \"Segunda\", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(409);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        JsonNode error = cuerpo(resultado);
+        assertThat(error.get("type").asString()).isEqualTo("/problemas/conflicto");
+        assertThat(error.get("codigo").asString()).isEqualTo("VERSION_DESACTUALIZADA");
+        assertThat(error.get("detail").asString())
+                .isEqualTo("La cuenta cambió mientras la editabas. Vuelve a cargarla e inténtalo de nuevo.");
+        assertThat(fila(id)).containsEntry("nombre", "Primera").containsEntry("version", 1L);
+    }
+
+    /**
+     * Renombrar con el nombre de otra cuenta propia, aunque cambien las mayúsculas, responde
+     * {@code 409} con {@code NOMBRE_REPETIDO}, el mismo código que al crear.
+     */
+    @Test
+    void renombrar_con_un_nombre_repetido_responde_409() throws Exception {
+        UUID ana = UUID.randomUUID();
+        crear(ana, cuerpoValido("Cartera"));
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult resultado = editar(ana, id, "{\"nombre\": \"CARTERA\", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(409);
+        assertThat(cuerpo(resultado).get("codigo").asString()).isEqualTo("NOMBRE_REPETIDO");
+        assertThat(fila(id)).containsEntry("nombre", "Ahorros").containsEntry("version", 0L);
+    }
+
+    /**
+     * Enviar el propio nombre no es un conflicto. Si es idéntico no hay nada que cambiar y la
+     * versión no sube; si solo cambian las mayúsculas, es un cambio real y se guarda.
+     */
+    @Test
+    void renombrar_con_el_propio_nombre_no_es_conflicto() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult igual = editar(ana, id, "{\"nombre\": \"Ahorros\", \"version\": 0}");
+
+        assertThat(igual.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cuerpo(igual).get("version").asLong()).isZero();
+
+        MvcResult mayusculas = editar(ana, id, "{\"nombre\": \"AHORROS\", \"version\": 0}");
+
+        assertThat(mayusculas.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cuerpo(mayusculas).get("nombre").asString()).isEqualTo("AHORROS");
+        assertThat(cuerpo(mayusculas).get("version").asLong()).isEqualTo(1);
+    }
+
+    /**
+     * Un cuerpo que incumple las reglas responde {@code 400} con el error estándar y no cambia
+     * nada en la tabla: falta la versión, la versión es negativa, el nombre está vacío o en
+     * blanco, el nombre tiene 61 caracteres o no se pide ningún cambio.
+     *
+     * @param caso  descripción del caso
+     * @param json  el cuerpo enviado
+     * @param error el error por campo esperado, como "campo: mensaje"
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            sin version         | {"nombre": "Nuevo"}                 | version: La versión es obligatoria
+            version negativa    | {"nombre": "Nuevo", "version": -1}  | version: La versión no puede ser negativa
+            nombre vacio        | {"nombre": "", "version": 0}        | nombre: El nombre no puede estar vacío
+            nombre en blanco    | {"nombre": "   ", "version": 0}     | nombre: El nombre no puede estar vacío
+            nombre de 61        | {"nombre": "LARGO_61", "version": 0} | nombre: El nombre admite como máximo 60 caracteres
+            sin ningun cambio   | {"version": 0}                      | conCambios: Indica al menos un cambio: nombre o archivada
+            """)
+    void un_cuerpo_invalido_al_editar_responde_400_sin_cambiar_nada(
+            String caso, String json, String error) throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult resultado = editar(ana, id, json.replace("LARGO_61", "n".repeat(61)));
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(cuerpo(resultado).get("type").asString()).isEqualTo("/problemas/validacion");
+        assertThat(erroresPorCampo(cuerpo(resultado))).containsExactly(error);
+        assertThat(fila(id)).containsEntry("nombre", "Ahorros").containsEntry("version", 0L);
+    }
+
+    /**
+     * Campos que el cambio no admite responden {@code 400} por campo desconocido y no cambian
+     * nada: {@code predeterminada} (cambiar la cuenta predeterminada queda fuera de esta ruta),
+     * {@code usuarioId} (el dueño sale siempre del token, así que nadie puede regalar ni
+     * apropiarse una cuenta) y cualquier otro, como el tipo.
+     *
+     * @param campo el campo de más, ya escrito como JSON
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"\"predeterminada\": true", "\"usuarioId\": \"USUARIO\"", "\"tipo\": \"AHORROS\""})
+    void un_campo_no_admitido_al_editar_responde_400_sin_cambiar_nada(String campo) throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID victima = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+        String json = "{\"nombre\": \"Nuevo\", \"version\": 0, " + campo.replace("USUARIO", victima.toString()) + "}";
+
+        MvcResult resultado = editar(ana, id, json);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(cuerpo(resultado).get("detail").asString())
+                .isEqualTo("La solicitud contiene un campo que no está permitido.");
+        assertThat(fila(id)).containsEntry("nombre", "Ahorros").containsEntry("version", 0L)
+                .containsEntry("predeterminada", false).containsEntry("usuario_ref", ana);
+        assertThat(cuentasDe(victima)).isZero();
+    }
+
+    /** Un identificador de cuenta que no es un UUID responde {@code 400}, no {@code 404} ni {@code 500}. */
+    @Test
+    void un_identificador_que_no_es_uuid_responde_400() throws Exception {
+        MvcResult resultado = editar(UUID.randomUUID(), "no-es-un-uuid", "{\"nombre\": \"Nuevo\", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    }
+
+    /** Un valor de {@code incluirArchivadas} que no es un booleano responde {@code 400}. */
+    @Test
+    void un_filtro_de_archivadas_que_no_es_booleano_responde_400() throws Exception {
+        MvcResult resultado = mvc.perform(get(RUTA).with(tokenDe(UUID.randomUUID()))
+                .param("incluirArchivadas", "quizas")).andReturn();
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(resultado.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    }
+
+    /** Editar sin token responde el {@code 401} estándar y no cambia nada. */
+    @Test
+    void editar_sin_token_responde_401_sin_cambiar_nada() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, cuerpoValido("Ahorros")));
+
+        MvcResult resultado = mvc.perform(patch(RUTA + "/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\": \"Nuevo\", \"version\": 0}")).andReturn();
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(401);
+        assertThat(resultado.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
+        assertThat(cuerpo(resultado).get("type").asString()).isEqualTo("/problemas/no-autenticado");
+        assertThat(fila(id)).containsEntry("nombre", "Ahorros").containsEntry("version", 0L);
+    }
+
+    /**
+     * Dos personas con una cuenta del mismo nombre no se afectan: si una la renombra y la
+     * archiva, la de la otra sigue igual, con su nombre, su versión y visible en su listado.
+     */
+    @Test
+    void editar_la_cuenta_de_una_persona_no_afecta_a_la_de_otra() throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID luis = UUID.randomUUID();
+        String deAna = idDe(crear(ana, cuerpoValido("Ahorros")));
+        String deLuis = idDe(crear(luis, cuerpoValido("Ahorros")));
+
+        MvcResult resultado = editar(ana, deAna, "{\"nombre\": \"Viejos\", \"archivada\": true, \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
+        assertThat(fila(deLuis)).containsEntry("nombre", "Ahorros").containsEntry("archivada", false)
+                .containsEntry("version", 0L);
+        assertThat(ids(cuerpo(mvc.perform(get(RUTA).with(tokenDe(luis))).andReturn()))).containsExactly(deLuis);
+        assertThat(ids(cuerpo(mvc.perform(get(RUTA).with(tokenDe(ana))).andReturn()))).isEmpty();
+    }
+
     // ---------- Ayudas ----------
+
+    /* Envía la petición de cambio con el token de la persona indicada. */
+    private MvcResult editar(UUID usuario, String id, String json) throws Exception {
+        return mvc.perform(patch(RUTA + "/" + id).with(tokenDe(usuario))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json)).andReturn();
+    }
+
+    /* Identificador de la cuenta devuelta en una respuesta. */
+    private static String idDe(MvcResult resultado) throws Exception {
+        return cuerpo(resultado).get("id").asString();
+    }
+
+    /* La fila guardada de una cuenta, con las columnas que interesan a las pruebas de edición. */
+    private Map<String, Object> fila(String id) {
+        return jdbc.queryForMap(
+                "SELECT usuario_ref, nombre, predeterminada, archivada, version FROM cuentas WHERE id = ?",
+                UUID.fromString(id));
+    }
+
+    /*
+     * El error sin el campo "instance", que lleva la dirección pedida y por tanto cambia de una
+     * petición a otra. Todo lo demás debe ser idéntico.
+     */
+    private static JsonNode sinInstancia(JsonNode error) {
+        tools.jackson.databind.node.ObjectNode copia = (tools.jackson.databind.node.ObjectNode) error.deepCopy();
+        copia.remove("instance");
+        return copia;
+    }
 
     /* Envía la petición de alta con el token de la persona indicada. */
     private MvcResult crear(UUID usuario, String json) throws Exception {

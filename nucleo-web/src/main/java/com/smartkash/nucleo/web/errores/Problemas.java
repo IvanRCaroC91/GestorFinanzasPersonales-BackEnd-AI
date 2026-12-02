@@ -31,6 +31,7 @@ public final class Problemas {
     private static final URI TIPO_VALIDACION = URI.create("/problemas/validacion");
     private static final URI TIPO_REGLA_NEGOCIO = URI.create("/problemas/regla-negocio");
     private static final URI TIPO_CONFLICTO = URI.create("/problemas/conflicto");
+    private static final URI TIPO_NO_ENCONTRADO = URI.create("/problemas/no-encontrado");
     private static final URI TIPO_NO_AUTENTICADO = URI.create("/problemas/no-autenticado");
     private static final URI TIPO_DEMASIADAS_SOLICITUDES = URI.create("/problemas/demasiadas-solicitudes");
     private static final URI TIPO_INTERNO = URI.create("/problemas/interno");
@@ -93,6 +94,23 @@ public final class Problemas {
         problema.setType(TIPO_CONFLICTO);
         problema.setTitle("Conflicto con el estado actual");
         problema.setProperty(CODIGO, codigo);
+        return problema;
+    }
+
+    /**
+     * Crea el error de recurso no encontrado, con código HTTP 404.
+     *
+     * <p>Cuándo se usa: cuando lo pedido no existe para quien lo pide. Regla de seguridad: un
+     * recurso de otra persona debe responder exactamente igual que uno que no existe, así que
+     * la explicación nunca dice cuál de los dos casos es ni repite el identificador pedido.</p>
+     *
+     * @param detalle explicación para la persona, sin identificadores
+     * @return el error listo para devolverse
+     */
+    public static ProblemDetail noEncontrado(String detalle) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detalle);
+        problema.setType(TIPO_NO_ENCONTRADO);
+        problema.setTitle("Recurso no encontrado");
         return problema;
     }
 

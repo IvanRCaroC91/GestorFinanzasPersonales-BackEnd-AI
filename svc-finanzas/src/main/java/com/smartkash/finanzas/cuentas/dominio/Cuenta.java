@@ -25,7 +25,13 @@ import java.util.UUID;
  *   <li>El importe es un {@link BigDecimal}, nunca un {@code double}: los decimales binarios no
  *       representan bien los céntimos. Nunca se redondea: si trae más decimales de los
  *       permitidos, la cuenta se rechaza.</li>
+ *   <li>La versión cuenta los cambios guardados de la cuenta y nunca es negativa. La sube la
+ *       base de datos al guardar cada cambio; el dominio solo la transporta. Sirve para
+ *       detectar que dos personas (o dos pestañas) intentan cambiar la misma cuenta a la vez.</li>
  * </ul>
+ *
+ * <p>Comportamiento: {@link #renombrar}, {@link #archivar} y {@link #reactivar} no cambian la
+ * cuenta, devuelven otra nueva con el cambio aplicado.</p>
  *
  * <p>Esta clase no sabe nada de la base de datos ni de la web.</p>
  *
@@ -36,6 +42,7 @@ import java.util.UUID;
  * @param fechaInicio    fecha desde la que se calcula el saldo
  * @param predeterminada si es la cuenta sugerida por defecto
  * @param archivada      si está oculta para registros nuevos
+ * @param version        cantidad de cambios guardados; la usa el bloqueo optimista
  */
 public record Cuenta(
         UUID id,
@@ -44,7 +51,8 @@ public record Cuenta(
         BigDecimal saldoInicial,
         LocalDate fechaInicio,
         boolean predeterminada,
-        boolean archivada) {
+        boolean archivada,
+        long version) {
 
     /** Mayor largo admitido para el nombre; coincide con la columna de la tabla. */
     public static final int LARGO_MAXIMO_DEL_NOMBRE = 60;
@@ -60,7 +68,8 @@ public record Cuenta(
      *
      * @throws NullPointerException     si falta algún dato obligatorio
      * @throws IllegalArgumentException si el nombre queda vacío o supera el largo máximo, o si
-     *                                  el saldo tiene demasiados decimales o demasiados enteros
+     *                                  el saldo tiene demasiados decimales o demasiados enteros, o si
+     *                                  la versión es negativa
      */
     public Cuenta {
         Objects.requireNonNull(id, "El identificador es obligatorio");
@@ -76,6 +85,56 @@ public record Cuenta(
         }
 
         saldoInicial = normalizarSaldo(saldoInicial);
+
+        if (version < 0) {
+            throw new IllegalArgumentException("La versión no puede ser negativa");
+        }
+    }
+
+    /**
+     * Devuelve una copia de la cuenta con otro nombre.
+     *
+     * <p>Por qué devuelve una cuenta nueva: un {@code record} no se puede modificar. Quien tenga
+     * la cuenta anterior la sigue viendo igual, y no existe ningún momento en que la cuenta esté
+     * a medio cambiar. La copia pasa por el mismo constructor, así que el nombre nuevo cumple
+     * exactamente las mismas reglas que al crear la cuenta (sin espacios sobrantes, entre 1 y
+     * {@value #LARGO_MAXIMO_DEL_NOMBRE} caracteres).</p>
+     *
+     * <p>Qué no comprueba: si la persona ya tiene otra cuenta con ese nombre. Eso exige mirar
+     * sus demás cuentas, y lo hace el caso de uso.</p>
+     *
+     * @param nuevoNombre el nombre que tendrá la copia
+     * @return la cuenta con el nombre nuevo y todo lo demás igual, versión incluida
+     * @throws NullPointerException     si el nombre es nulo
+     * @throws IllegalArgumentException si el nombre queda vacío o supera el largo máximo
+     */
+    public Cuenta renombrar(String nuevoNombre) {
+        return new Cuenta(id, tipo, nuevoNombre, saldoInicial, fechaInicio, predeterminada, archivada, version);
+    }
+
+    /**
+     * Devuelve una copia de la cuenta marcada como archivada: deja de ofrecerse para registros
+     * nuevos, pero no se borra.
+     *
+     * @return la cuenta archivada, con todo lo demás igual
+     */
+    public Cuenta archivar() {
+        return conArchivada(true);
+    }
+
+    /**
+     * Devuelve una copia de la cuenta sin la marca de archivada: vuelve a ofrecerse para
+     * registros nuevos.
+     *
+     * @return la cuenta activa, con todo lo demás igual
+     */
+    public Cuenta reactivar() {
+        return conArchivada(false);
+    }
+
+    /** Copia la cuenta cambiando solo la marca de archivada. */
+    private Cuenta conArchivada(boolean archivadaNueva) {
+        return new Cuenta(id, tipo, nombre, saldoInicial, fechaInicio, predeterminada, archivadaNueva, version);
     }
 
     /**
