@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -348,6 +349,28 @@ class RepositorioCuentasJpaTest extends PruebaConContenedores {
     }
 
     /**
+     * Al guardar un cambio, la fecha de última modificación pasa a ser la del momento del
+     * guardado, y la fecha de creación no se toca. Para que el cambio se note, la prueba
+     * retrasa antes ambas fechas un día con SQL.
+     *
+     * <p>Por qué importa: es un dato de auditoría, y editar es justo cuando debe cambiar.</p>
+     */
+    @Test
+    void actualizar_renueva_la_fecha_de_modificacion_y_no_la_de_creacion() {
+        UUID usuario = UUID.randomUUID();
+        Cuenta original = repositorio.guardar(usuario, cuenta("Ahorros", false));
+        jdbc.update("UPDATE cuentas SET creado_en = now() - interval '1 day', "
+                + "actualizado_en = now() - interval '1 day' WHERE id = ?", original.id());
+        OffsetDateTime creadoAntes = fecha("creado_en", original.id());
+        OffsetDateTime antesDelCambio = jdbc.queryForObject("SELECT now()", OffsetDateTime.class);
+
+        repositorio.actualizar(usuario, original.renombrar("Ahorros viejos"));
+
+        assertThat(fecha("actualizado_en", original.id())).isAfterOrEqualTo(antesDelCambio);
+        assertThat(fecha("creado_en", original.id())).isEqualTo(creadoAntes);
+    }
+
+    /**
      * Carrera: dos peticiones leyeron la cuenta en la versión 0 y las dos intentan guardar.
      * La primera gana y sube la versión a 1; la segunda llega con una versión vieja, el
      * bloqueo optimista la rechaza y el adaptador lo convierte en el conflicto de versión,
@@ -434,6 +457,11 @@ class RepositorioCuentasJpaTest extends PruebaConContenedores {
             jdbc.execute("ALTER TABLE cuentas ADD CONSTRAINT cuentas_tipo_check "
                     + "CHECK (tipo IN ('EFECTIVO', 'AHORROS', 'CORRIENTE', 'BILLETERA'))");
         }
+    }
+
+    /* Lee una de las columnas de fecha de control de una cuenta. */
+    private OffsetDateTime fecha(String columna, UUID id) {
+        return jdbc.queryForObject("SELECT " + columna + " FROM cuentas WHERE id = ?", OffsetDateTime.class, id);
     }
 
     private static Cuenta cuenta(String nombre, boolean predeterminada) {

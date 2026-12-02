@@ -5,9 +5,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.CurrentTimestamp;
+import org.hibernate.annotations.SourceType;
+import org.hibernate.generator.EventType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -21,8 +25,12 @@ import java.util.UUID;
  * por accidente. El tipo se guarda como texto, tal como está en la tabla; quien lo convierte
  * al tipo del negocio es el adaptador del repositorio.</p>
  *
- * <p>Las columnas de fechas de control no se mapean: las rellena la base de datos con su valor
- * por defecto.</p>
+ * <p>Fechas de control: {@code creado_en} no se mapea; la rellena la base de datos con su valor
+ * por defecto al insertar. {@code actualizado_en} sí se mapea, para renovarla en cada cambio: al
+ * insertar no se envía ({@code insertable = false}) y vale el {@code now()} por defecto de la
+ * tabla; en cada {@code UPDATE}, {@code @CurrentTimestamp} hace que Hibernate escriba
+ * {@code current_timestamp} en la propia sentencia. Con {@code SourceType.DB} la hora la pone la
+ * base de datos, igual que al insertar, y no el reloj de la máquina donde corre el servicio.</p>
  *
  * <p>Versión y bloqueo optimista: el campo {@code version} lleva {@code @Version}. Con esa
  * anotación, Hibernate añade la versión a cada {@code UPDATE} ({@code ... WHERE id = ? AND
@@ -69,6 +77,10 @@ class CuentaEntidad {
     @Version
     @Column(name = "version")
     private Long version;
+
+    @CurrentTimestamp(event = EventType.UPDATE, source = SourceType.DB)
+    @Column(name = "actualizado_en", insertable = false)
+    private OffsetDateTime actualizadoEn;
 
     /** JPA exige un constructor sin parámetros para poder crear el objeto al leer una fila. */
     protected CuentaEntidad() {

@@ -15,7 +15,8 @@ import java.util.UUID;
  * contrato; {@code Cuenta} puede evolucionar sin romperlo.</p>
  *
  * <p>Formato: el saldo es un número y la fecha se escribe como {@code AAAA-MM-DD}. No incluye
- * el dueño de la cuenta: quien la pide ya sabe que es suya.</p>
+ * el dueño de la cuenta: quien la pide ya sabe que es suya. Sí incluye la versión, porque es la
+ * que hay que devolver al pedir un cambio.</p>
  *
  * @param id             identificador de la cuenta
  * @param tipo           clase de cuenta
@@ -24,6 +25,7 @@ import java.util.UUID;
  * @param fechaInicio    fecha desde la que se calcula el saldo
  * @param predeterminada si es la cuenta sugerida por defecto
  * @param archivada      si está oculta para registros nuevos
+ * @param version        cantidad de cambios guardados; se envía de vuelta al editar
  */
 record CuentaRespuesta(
         UUID id,
@@ -32,7 +34,8 @@ record CuentaRespuesta(
         BigDecimal saldoInicial,
         LocalDate fechaInicio,
         boolean predeterminada,
-        boolean archivada) {
+        boolean archivada,
+        long version) {
 
     /**
      * Convierte una cuenta del negocio en su representación para la API.
@@ -48,6 +51,7 @@ record CuentaRespuesta(
                 cuenta.saldoInicial(),
                 cuenta.fechaInicio(),
                 cuenta.predeterminada(),
-                cuenta.archivada());
+                cuenta.archivada(),
+                cuenta.version());
     }
 }
