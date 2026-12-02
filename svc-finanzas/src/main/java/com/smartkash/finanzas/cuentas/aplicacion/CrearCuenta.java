@@ -16,6 +16,8 @@ import java.util.UUID;
  * <p>Regla de seguridad: el dueño llega como parámetro y quien llama lo toma del token de
  * acceso, nunca de lo que escribió el cliente. La cuenta siempre se guarda a su nombre.</p>
  *
+ * <p>Una cuenta nueva empieza en la versión 0: todavía no se ha cambiado nunca.</p>
+ *
  * <p>Por qué comprueba antes de guardar si la base de datos ya lo impide: la comprobación
  * previa da una respuesta clara en el caso normal. Si dos peticiones simultáneas pasan la
  * comprobación a la vez, quien lo impide es la base de datos, y el adaptador convierte ese
@@ -64,7 +66,8 @@ public class CrearCuenta {
                 datos.saldoInicial(),
                 datos.fechaInicio(),
                 datos.predeterminada(),
-                false);
+                false,
+                0L);
 
         if (cuentas.existeNombre(usuarioId, cuenta.nombre())) {
             throw ConflictoDeCuenta.nombreRepetido();

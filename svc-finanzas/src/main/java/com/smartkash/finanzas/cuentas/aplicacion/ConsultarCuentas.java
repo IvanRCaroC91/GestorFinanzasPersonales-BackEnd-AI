@@ -34,14 +34,15 @@ public class ConsultarCuentas {
     /**
      * Devuelve las cuentas de la persona.
      *
-     * @param usuarioId identificador del dueño, tomado del token de acceso
-     * @return sus cuentas, ordenadas por nombre; vacía si no tiene
+     * @param usuarioId         identificador del dueño, tomado del token de acceso
+     * @param incluirArchivadas {@code true} para incluir también las archivadas
+     * @return sus cuentas, ordenadas por nombre; vacía si no tiene ninguna que cumpla el filtro
      * @throws NullPointerException si falta el usuario
      */
 
-    public List<Cuenta> consultarCuentasUsuario (UUID usuarioId) {
+    public List<Cuenta> consultarCuentasUsuario(UUID usuarioId, boolean incluirArchivadas) {
         Objects.requireNonNull(usuarioId, "El usuario es obligatorio");
-        return cuentas.buscarCuentasUsuario(usuarioId);
+        return cuentas.buscarCuentasUsuario(usuarioId, incluirArchivadas);
     }
 
 }

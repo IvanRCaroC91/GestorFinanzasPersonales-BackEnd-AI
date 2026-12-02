@@ -30,7 +30,14 @@ public class ConflictoDeCuenta extends RuntimeException {
         NOMBRE_REPETIDO,
 
         /** La persona ya tiene una cuenta predeterminada. */
-        PREDETERMINADA_EXISTENTE
+        PREDETERMINADA_EXISTENTE,
+
+        /**
+         * La cuenta cambió desde que la persona la leyó: la versión que envía ya no es la
+         * guardada. Se rechaza para no pisar en silencio el cambio de otra persona o de otra
+         * pestaña.
+         */
+        VERSION_DESACTUALIZADA
     }
 
     private final Motivo motivo;
@@ -78,6 +85,28 @@ public class ConflictoDeCuenta extends RuntimeException {
     public static ConflictoDeCuenta predeterminadaExistente(Throwable causa) {
         return new ConflictoDeCuenta(Motivo.PREDETERMINADA_EXISTENTE,
                 "Ya tienes una cuenta predeterminada.", causa);
+    }
+
+    /**
+     * Conflicto de versión desactualizada detectado al comprobar antes de guardar: la cuenta
+     * cambió desde que la persona la leyó.
+     *
+     * @return el conflicto de versión desactualizada
+     */
+    public static ConflictoDeCuenta versionDesactualizada() {
+        return versionDesactualizada(null);
+    }
+
+    /**
+     * Conflicto de versión desactualizada detectado por la base de datos (el bloqueo optimista
+     * rechazó el guardado porque otro cambio llegó antes).
+     *
+     * @param causa el fallo técnico original, que se conserva para el registro del servidor
+     * @return el conflicto de versión desactualizada
+     */
+    public static ConflictoDeCuenta versionDesactualizada(Throwable causa) {
+        return new ConflictoDeCuenta(Motivo.VERSION_DESACTUALIZADA,
+                "La cuenta cambió mientras la editabas. Vuelve a cargarla e inténtalo de nuevo.", causa);
     }
 
     /**

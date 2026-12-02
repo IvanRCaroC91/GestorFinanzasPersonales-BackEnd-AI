@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -20,8 +21,19 @@ import java.util.UUID;
  * por accidente. El tipo se guarda como texto, tal como está en la tabla; quien lo convierte
  * al tipo del negocio es el adaptador del repositorio.</p>
  *
- * <p>Las columnas de fechas de control y de versión no se mapean: las rellena la base de datos
- * con su valor por defecto.</p>
+ * <p>Las columnas de fechas de control no se mapean: las rellena la base de datos con su valor
+ * por defecto.</p>
+ *
+ * <p>Versión y bloqueo optimista: el campo {@code version} lleva {@code @Version}. Con esa
+ * anotación, Hibernate añade la versión a cada {@code UPDATE} ({@code ... WHERE id = ? AND
+ * version = ?}) y la sube en uno. Si otra operación cambió la fila antes, no se actualiza
+ * ninguna y Hibernate lanza un error de bloqueo optimista en lugar de pisar el cambio ajeno.
+ * Se llama "optimista" porque no bloquea la fila mientras se edita: confía en que los choques
+ * son raros y solo los detecta al guardar.</p>
+ *
+ * <p>Por qué {@code Long} y no {@code long}: una fila nueva lleva la versión a {@code null}.
+ * Así Spring Data sabe que es nueva y la inserta directamente (Hibernate le pone la versión 0);
+ * con un primitivo no podría distinguirla de una existente.</p>
  *
  * <p>Regla: al arrancar, se comprueba que estas columnas existen en la tabla que creó la
  * migración; si no existen, el servicio no arranca.</p>
@@ -54,6 +66,10 @@ class CuentaEntidad {
     @Column(name = "archivada")
     private boolean archivada;
 
+    @Version
+    @Column(name = "version")
+    private Long version;
+
     /** JPA exige un constructor sin parámetros para poder crear el objeto al leer una fila. */
     protected CuentaEntidad() {
     }
@@ -72,9 +88,10 @@ class CuentaEntidad {
      * @param fechaInicio    fecha desde la que se calcula el saldo
      * @param predeterminada si es la cuenta predeterminada
      * @param archivada      si está archivada
+     * @param version        versión leída; {@code null} si la fila es nueva
      */
     CuentaEntidad(UUID id, UUID usuarioRef, String tipo, String nombre, BigDecimal saldoInicial,
-                  LocalDate fechaInicio, boolean predeterminada, boolean archivada) {
+                  LocalDate fechaInicio, boolean predeterminada, boolean archivada, Long version) {
         this.id = id;
         this.usuarioRef = usuarioRef;
         this.tipo = tipo;
@@ -83,6 +100,7 @@ class CuentaEntidad {
         this.fechaInicio = fechaInicio;
         this.predeterminada = predeterminada;
         this.archivada = archivada;
+        this.version = version;
     }
 
     /** @return identificador de la cuenta */
@@ -123,6 +141,11 @@ class CuentaEntidad {
     /** @return si está archivada */
     boolean archivada() {
         return archivada;
+    }
+
+    /** @return versión de la fila; la sube Hibernate en cada cambio guardado */
+    Long version() {
+        return version;
     }
 }
 

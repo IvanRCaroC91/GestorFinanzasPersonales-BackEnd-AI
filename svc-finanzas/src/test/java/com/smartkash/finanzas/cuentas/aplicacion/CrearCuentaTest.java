@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -213,7 +214,7 @@ class CrearCuentaTest {
 
     private static Cuenta cuenta(String nombre, boolean predeterminada) {
         return new Cuenta(UUID.randomUUID(), TipoDeCuenta.AHORROS, nombre, BigDecimal.ZERO, FECHA,
-                predeterminada, false);
+                predeterminada, false, 0L);
     }
 
     /**
@@ -240,14 +241,24 @@ class CrearCuentaTest {
         }
 
         @Override
-        public List<Cuenta> buscarCuentasUsuario(UUID usuarioId) {
+        public List<Cuenta> buscarCuentasUsuario(UUID usuarioId, boolean incluirArchivadas) {
             return List.copyOf(cuentasDe(usuarioId));
+        }
+
+        @Override
+        public Optional<Cuenta> buscar(UUID usuarioId, UUID cuentaId) {
+            throw new UnsupportedOperationException("Crear cuenta no busca una cuenta suelta");
         }
 
         @Override
         public boolean existeNombre(UUID usuarioId, String nombre) {
             nombresConsultados.add(nombre);
             return cuentasDe(usuarioId).stream().anyMatch(c -> c.nombre().equalsIgnoreCase(nombre));
+        }
+
+        @Override
+        public boolean existeNombreEnOtraCuenta(UUID usuarioId, String nombre, UUID cuentaPropia) {
+            throw new UnsupportedOperationException("Crear cuenta no excluye ninguna cuenta propia");
         }
 
         @Override
@@ -261,6 +272,11 @@ class CrearCuentaTest {
             guardados++;
             sembrar(usuarioId, cuenta);
             return cuenta;
+        }
+
+        @Override
+        public Cuenta actualizar(UUID usuarioId, Cuenta cuenta) {
+            throw new UnsupportedOperationException("Crear cuenta no actualiza");
         }
     }
 }

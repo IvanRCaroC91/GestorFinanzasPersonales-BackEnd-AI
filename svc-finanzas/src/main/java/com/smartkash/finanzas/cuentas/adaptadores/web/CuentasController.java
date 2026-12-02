@@ -60,7 +60,8 @@ class CuentasController {
      */
     @GetMapping
     List<CuentaRespuesta> listar(@AuthenticationPrincipal Jwt token) {
-        return consultarCuentas.consultarCuentasUsuario(duenoDe(token)).stream()
+        // Por ahora se conserva el comportamiento de siempre (todas, también las archivadas).
+        return consultarCuentas.consultarCuentasUsuario(duenoDe(token), true).stream()
                 .map(CuentaRespuesta::de)
                 .toList();
     }
