@@ -6,6 +6,6 @@ package com.smartkash.finanzas.presupuestos.dominio;
 public class PresupuestoNoEncontrado extends RuntimeException {
 
     public PresupuestoNoEncontrado() {
-        super("presupuesto no encontrado.");
+        super("No encontramos ese presupuesto.");
     }
 }
