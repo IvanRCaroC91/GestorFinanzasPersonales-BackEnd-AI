@@ -22,13 +22,15 @@ public class CrearCategoria {
     }
 
     /**
+     * @param color opcional, {@code #RRGGBB}
+     * @param icono opcional, código del ícono
      * @return la categoría creada
      * @throws ConflictoDeCategoria     si ya usa ese nombre en ese tipo
-     * @throws IllegalArgumentException si el nombre es inválido
+     * @throws IllegalArgumentException si el nombre, el color o el ícono son inválidos
      */
-    public Categoria crear(UUID usuarioId, TipoDeCategoria tipo, String nombre) {
+    public Categoria crear(UUID usuarioId, TipoDeCategoria tipo, String nombre, String color, String icono) {
         Objects.requireNonNull(usuarioId, "El usuario es obligatorio");
-        Categoria nueva = new Categoria(UUID.randomUUID(), tipo, nombre, 0L);
+        Categoria nueva = new Categoria(UUID.randomUUID(), tipo, nombre, color, icono, 0L);
         if (categorias.existeNombre(usuarioId, nueva.tipo(), nueva.nombre(), null)) {
             throw ConflictoDeCategoria.nombreRepetido();
         }

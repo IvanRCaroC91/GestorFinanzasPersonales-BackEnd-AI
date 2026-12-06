@@ -194,6 +194,32 @@ class MigracionesTest extends PruebaConContenedores {
                 .hasMessageContaining("pk_usuarios_sembrados");
     }
 
+    /** El color es opcional; si llega, debe tener la forma #RRGGBB. */
+    @Test
+    void rechaza_un_color_de_categoria_que_no_es_rrggbb() {
+        UUID usuario = UUID.randomUUID();
+        UUID sinColor = insertarCategoria(usuario, "GASTO", "Sin color");
+        jdbc.update("UPDATE categorias SET color = '#a1B2c3' WHERE id = ?", sinColor);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE categorias SET color = 'rojo' WHERE id = ?", sinColor))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_categorias_color");
+    }
+
+    /** El ícono es opcional; si llega, es un código de 1 a 30 letras, números, guiones o guiones bajos. */
+    @Test
+    void rechaza_un_icono_de_categoria_con_caracteres_no_admitidos() {
+        UUID categoria = insertarCategoria(UUID.randomUUID(), "GASTO", "Mascotas");
+        jdbc.update("UPDATE categorias SET icono = 'dog_house-2' WHERE id = ?", categoria);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE categorias SET icono = '<b>perro</b>' WHERE id = ?", categoria))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_categorias_icono");
+        assertThatThrownBy(() -> jdbc.update("UPDATE categorias SET icono = '' WHERE id = ?", categoria))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_categorias_icono");
+    }
+
     @Test
     void la_aplicacion_tiene_exactamente_los_permisos_de_datos_sobre_las_categorias() {
         assertThat(permisosConcedidos("categorias"))

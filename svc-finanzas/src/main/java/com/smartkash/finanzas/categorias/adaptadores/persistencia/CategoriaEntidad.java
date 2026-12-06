@@ -28,6 +28,12 @@ public class CategoriaEntidad {
     @Column(name = "nombre")
     private String nombre;
 
+    @Column(name = "color")
+    private String color;
+
+    @Column(name = "icono")
+    private String icono;
+
     /** Control de concurrencia optimista; es {@code null} en filas nuevas. */
     @Version
     @Column(name = "version")
@@ -41,11 +47,14 @@ public class CategoriaEntidad {
      *
      * @param version {@code null} para una fila nueva
      */
-    CategoriaEntidad(UUID id, UUID usuarioRef, String tipo, String nombre, Long version) {
+    CategoriaEntidad(UUID id, UUID usuarioRef, String tipo, String nombre, String color, String icono,
+                     Long version) {
         this.id = id;
         this.usuarioRef = usuarioRef;
         this.tipo = tipo;
         this.nombre = nombre;
+        this.color = color;
+        this.icono = icono;
         this.version = version;
     }
 
@@ -63,6 +72,14 @@ public class CategoriaEntidad {
 
     String nombre(){
         return nombre;
+    }
+
+    String color() {
+        return color;
+    }
+
+    String icono() {
+        return icono;
     }
 
     Long version(){

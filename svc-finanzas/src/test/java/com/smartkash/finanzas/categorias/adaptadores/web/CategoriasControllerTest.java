@@ -80,9 +80,23 @@ class CategoriasControllerTest extends PruebaConContenedores {
         List<String> esperados = new ArrayList<>(INGRESOS_POR_DEFECTO);
         esperados.addAll(GASTOS_POR_DEFECTO);
         assertThat(nombres(lista)).containsExactlyElementsOf(esperados);
-        assertThat(campos(lista.get(0))).containsExactlyInAnyOrder("id", "tipo", "nombre", "version");
+        assertThat(campos(lista.get(0))).containsExactlyInAnyOrder("id", "tipo", "nombre", "color", "icono", "version");
         assertThat(lista.get(0).get("tipo").asString()).isEqualTo("INGRESO");
         assertThat(lista.get(3).get("tipo").asString()).isEqualTo("GASTO");
+        lista.forEach(categoria -> {
+            assertThat(categoria.get("color").asString()).matches("#[0-9A-F]{6}");
+            assertThat(categoria.get("icono").asString()).isNotBlank();
+        });
+    }
+
+    @Test
+    void las_categorias_por_defecto_traen_su_color_y_su_icono() throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        JsonNode mascotas = buscarPorNombre(cuerpo(listar(ana, "GASTO")), "Mascotas");
+
+        assertThat(mascotas.get("color").asString()).isEqualTo("#FDD835");
+        assertThat(mascotas.get("icono").asString()).isEqualTo("dog");
     }
 
     @Test
@@ -131,12 +145,27 @@ class CategoriasControllerTest extends PruebaConContenedores {
 
         assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
         JsonNode categoria = cuerpo(resultado);
-        assertThat(campos(categoria)).containsExactlyInAnyOrder("id", "tipo", "nombre", "version");
+        assertThat(campos(categoria)).containsExactlyInAnyOrder("id", "tipo", "nombre", "color", "icono", "version");
         String id = categoria.get("id").asString();
         assertThat(resultado.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(RUTA + "/" + id);
         assertThat(categoria.get("nombre").asString()).isEqualTo("Gimnasio");
         assertThat(categoria.get("version").asLong()).isZero();
         assertThat(fila(id)).containsEntry("usuario_ref", ana).containsEntry("tipo", "GASTO");
+        assertThat(categoria.get("color").isNull()).isTrue();
+        assertThat(categoria.get("icono").isNull()).isTrue();
+    }
+
+    @Test
+    void crea_con_color_e_icono() throws Exception {
+        UUID ana = UUID.randomUUID();
+
+        MvcResult resultado = crear(ana,
+                "{\"tipo\": \"GASTO\", \"nombre\": \"Gimnasio\", \"color\": \"#1e88e5\", \"icono\": \"dumbbell\"}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
+        assertThat(cuerpo(resultado).get("color").asString()).isEqualTo("#1e88e5");
+        assertThat(cuerpo(resultado).get("icono").asString()).isEqualTo("dumbbell");
+        assertThat(fila(idDe(resultado))).containsEntry("color", "#1e88e5").containsEntry("icono", "dumbbell");
     }
 
     @Test
@@ -159,6 +188,10 @@ class CategoriasControllerTest extends PruebaConContenedores {
             sin tipo        | {"nombre": "Viajes"}                   | tipo: El tipo es obligatorio
             nombre vacio    | {"tipo": "GASTO", "nombre": ""}        | nombre: El nombre es obligatorio
             nombre de 51    | {"tipo": "GASTO", "nombre": "LARGO"}   | nombre: El nombre admite como máximo 50 caracteres
+            color sin almohadilla | {"tipo": "GASTO", "nombre": "Viajes", "color": "FDD835"} | color: El color debe tener el formato #RRGGBB
+            color con nombre      | {"tipo": "GASTO", "nombre": "Viajes", "color": "rojo"}   | color: El color debe tener el formato #RRGGBB
+            icono con espacios    | {"tipo": "GASTO", "nombre": "Viajes", "icono": "un perro"} | icono: El ícono debe tener entre 1 y 30 letras, números, guiones o guiones bajos
+            icono vacio           | {"tipo": "GASTO", "nombre": "Viajes", "icono": ""}       | icono: El ícono debe tener entre 1 y 30 letras, números, guiones o guiones bajos
             """)
     void un_dato_invalido_al_crear_responde_400(String caso, String json, String error) throws Exception {
         UUID ana = UUID.randomUUID();
@@ -251,7 +284,81 @@ class CategoriasControllerTest extends PruebaConContenedores {
         assertThat(erroresPorCampo(cuerpo(resultado))).containsExactly("version: La versión es obligatoria");
     }
 
+    // ---------- Color e ícono ----------
+
+    @Test
+    void cambia_solo_el_color_y_sube_la_version() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, "{\"tipo\": \"GASTO\", \"nombre\": \"Viajes\", \"icono\": \"plane\"}"));
+
+        MvcResult resultado = renombrar(ana, id, "{\"color\": \"#00ACC1\", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
+        JsonNode categoria = cuerpo(resultado);
+        assertThat(categoria.get("nombre").asString()).isEqualTo("Viajes");
+        assertThat(categoria.get("color").asString()).isEqualTo("#00ACC1");
+        assertThat(categoria.get("icono").asString()).isEqualTo("plane");
+        assertThat(categoria.get("version").asLong()).isEqualTo(1);
+        assertThat(fila(id)).containsEntry("color", "#00ACC1").containsEntry("version", 1L);
+    }
+
+    @Test
+    void cambia_nombre_color_e_icono_en_una_sola_peticion() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, "{\"tipo\": \"GASTO\", \"nombre\": \"Viajes\"}"));
+
+        MvcResult resultado = renombrar(ana, id,
+                "{\"nombre\": \"Vacaciones\", \"color\": \"#000000\", \"icono\": \"palm-tree\", \"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
+        assertThat(fila(id)).containsEntry("nombre", "Vacaciones").containsEntry("color", "#000000")
+                .containsEntry("icono", "palm-tree").containsEntry("version", 1L);
+    }
+
+    @Test
+    void un_cambio_sin_nombre_color_ni_icono_responde_400() throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, "{\"tipo\": \"GASTO\", \"nombre\": \"Viajes\"}"));
+
+        MvcResult resultado = renombrar(ana, id, "{\"version\": 0}");
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        assertThat(erroresPorCampo(cuerpo(resultado)))
+                .containsExactly("conCambios: Indica al menos un cambio: nombre, color o icono");
+        assertThat(fila(id)).containsEntry("version", 0L);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            color invalido | {"color": "#12345", "version": 0}   | color: El color debe tener el formato #RRGGBB
+            icono invalido | {"icono": "<b>", "version": 0}      | icono: El ícono debe tener entre 1 y 30 letras, números, guiones o guiones bajos
+            nombre vacio   | {"nombre": "  ", "version": 0}      | nombre: El nombre no puede estar vacío
+            tipo           | {"tipo": "INGRESO", "version": 0}   | -
+            """)
+    void un_cambio_invalido_responde_400_sin_cambiar_nada(String caso, String json, String error) throws Exception {
+        UUID ana = UUID.randomUUID();
+        String id = idDe(crear(ana, "{\"tipo\": \"GASTO\", \"nombre\": \"Viajes\"}"));
+
+        MvcResult resultado = renombrar(ana, id, json);
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+        if (!"-".equals(error)) {
+            assertThat(erroresPorCampo(cuerpo(resultado))).containsExactly(error);
+        }
+        assertThat(fila(id)).containsEntry("nombre", "Viajes").containsEntry("tipo", "GASTO")
+                .containsEntry("version", 0L);
+    }
+
     // ---------- Ayudas ----------
+
+    private static JsonNode buscarPorNombre(JsonNode lista, String nombre) {
+        for (JsonNode nodo : lista) {
+            if (nombre.equals(nodo.get("nombre").asString())) {
+                return nodo;
+            }
+        }
+        throw new AssertionError("No aparece la categoría " + nombre);
+    }
 
     private MvcResult listar(UUID usuario, String tipo) throws Exception {
         var peticion = get(RUTA).with(tokenDe(usuario));
@@ -272,7 +379,7 @@ class CategoriasControllerTest extends PruebaConContenedores {
     }
 
     private Map<String, Object> fila(String id) {
-        return jdbc.queryForMap("SELECT usuario_ref, tipo, nombre, version FROM categorias WHERE id = ?",
+        return jdbc.queryForMap("SELECT usuario_ref, tipo, nombre, color, icono, version FROM categorias WHERE id = ?",
                 UUID.fromString(id));
     }
 

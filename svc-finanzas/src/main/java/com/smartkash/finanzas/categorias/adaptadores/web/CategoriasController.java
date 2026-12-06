@@ -1,8 +1,8 @@
 package com.smartkash.finanzas.categorias.adaptadores.web;
 
+import com.smartkash.finanzas.categorias.aplicacion.ActualizarCategoria;
 import com.smartkash.finanzas.categorias.aplicacion.ConsultarCategorias;
 import com.smartkash.finanzas.categorias.aplicacion.CrearCategoria;
-import com.smartkash.finanzas.categorias.aplicacion.RenombrarCategoria;
 import com.smartkash.finanzas.categorias.dominio.Categoria;
 import com.smartkash.finanzas.categorias.dominio.TipoDeCategoria;
 import jakarta.validation.Valid;
@@ -34,13 +34,13 @@ class CategoriasController {
 
     private final ConsultarCategorias consultarCategorias;
     private final CrearCategoria crearCategoria;
-    private final RenombrarCategoria renombrarCategoria;
+    private final ActualizarCategoria actualizarCategoria;
 
     CategoriasController(ConsultarCategorias consultarCategorias, CrearCategoria crearCategoria,
-                         RenombrarCategoria renombrarCategoria) {
+                         ActualizarCategoria actualizarCategoria) {
         this.consultarCategorias = consultarCategorias;
         this.crearCategoria = crearCategoria;
-        this.renombrarCategoria = renombrarCategoria;
+        this.actualizarCategoria = actualizarCategoria;
     }
 
     /** Lista las categorías del usuario, filtradas por tipo si se indica. */
@@ -56,18 +56,18 @@ class CategoriasController {
     @PostMapping
     ResponseEntity<CategoriaRespuesta> crear(@AuthenticationPrincipal Jwt token,
                                              @Valid @RequestBody CrearCategoriaSolicitud solicitud) {
-        Categoria creada = crearCategoria.crear(duenoDe(token), solicitud.tipo(), solicitud.nombre());
+        Categoria creada = crearCategoria.crear(
+                duenoDe(token), solicitud.tipo(), solicitud.nombre(), solicitud.color(), solicitud.icono());
         return ResponseEntity.created(URI.create(RUTA + "/" + creada.id()))
                 .body(CategoriaRespuesta.de(creada));
     }
 
-    /** Renombra una categoría comprobando la versión recibida. */
+    /** Cambia el nombre, el color o el ícono comprobando la versión recibida. */
     @PatchMapping("/{id}")
-    CategoriaRespuesta renombrar(@AuthenticationPrincipal Jwt token,
-                                 @PathVariable UUID id,
-                                 @Valid @RequestBody RenombrarCategoriaSolicitud solicitud) {
-        return CategoriaRespuesta.de(
-                renombrarCategoria.renombrar(duenoDe(token), id, solicitud.nombre(), solicitud.version()));
+    CategoriaRespuesta actualizar(@AuthenticationPrincipal Jwt token,
+                                  @PathVariable UUID id,
+                                  @Valid @RequestBody ActualizarCategoriaSolicitud solicitud) {
+        return CategoriaRespuesta.de(actualizarCategoria.actualizar(duenoDe(token), id, solicitud.aCambios()));
     }
 
     private static UUID duenoDe(Jwt token) {
