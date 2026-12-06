@@ -173,6 +173,18 @@ class RegistrarMovimientoTest {
     }
 
     @Test
+    void si_una_linea_no_es_valida_el_comercio_nuevo_no_se_crea() {
+        assertThatThrownBy(() -> registrar.registrarGasto(ana, gastoEn("Éxito", mercado, salario)))
+                .isInstanceOfSatisfying(ReglaDeMovimientoIncumplida.class,
+                        error -> assertThat(error.motivo()).isEqualTo(Motivo.CATEGORIA_NO_ES_DE_GASTO));
+        assertThatThrownBy(() -> registrar.registrarGasto(ana, new NuevoGasto(HOY_EN_BOGOTA, "Éxito", mercado,
+                null, null, List.of(new NuevaLinea("Arroz", BigDecimal.ONE, BigDecimal.ZERO, null)))))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(comercios.cantidad(ana)).isZero();
+    }
+
+    @Test
     void el_comercio_de_otra_persona_no_se_reutiliza() {
         UUID luis = UUID.randomUUID();
         Comercio deLuis = comercios.agregar(luis, "Éxito", categorias.agregar(luis, TipoDeCategoria.GASTO, "Ropa"));

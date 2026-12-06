@@ -5,6 +5,8 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import org.springframework.web.bind.annotation.RestController;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -48,6 +50,8 @@ class ArquitecturaTest {
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
     private static final String PAQUETE_PERSISTENCIA_PRESUPUESTOS =
             "com.smartkash.finanzas.presupuestos.adaptadores.persistencia";
+    private static final String PAQUETE_PERSISTENCIA_MOVIMIENTOS =
+            "com.smartkash.finanzas.movimientos.adaptadores.persistencia";
 
     /**
      * El dominio (las reglas de negocio) debe ser Java puro: nada de Spring, de JPA ni de la
@@ -180,6 +184,16 @@ class ArquitecturaTest {
                     .should().dependOnClassesThat(
                             name(PAQUETE_PERSISTENCIA_PRESUPUESTOS + ".PresupuestoEntidad")
                                     .or(name(PAQUETE_PERSISTENCIA_PRESUPUESTOS + ".PresupuestosSpringData")));
+
+    /**
+     * Las entidades y las interfaces Spring Data de movimientos (comercios, movimientos y
+     * líneas) solo se usan en su paquete de persistencia.
+     */
+    @ArchTest
+    static final ArchRule solo_la_persistencia_de_movimientos_usa_sus_entidades_y_spring_data =
+            noClasses().that().resideOutsideOfPackage(PAQUETE_PERSISTENCIA_MOVIMIENTOS)
+                    .should().dependOnClassesThat(resideInAPackage(PAQUETE_PERSISTENCIA_MOVIMIENTOS)
+                            .and(simpleNameEndingWith("Entidad").or(simpleNameEndingWith("SpringData"))));
 
     /**
      * Presupuestos consulta categorías solo a través de su dominio y su puerto; nunca usa sus
