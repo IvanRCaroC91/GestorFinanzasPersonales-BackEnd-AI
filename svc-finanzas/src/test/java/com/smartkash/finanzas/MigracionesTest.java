@@ -288,6 +288,122 @@ class MigracionesTest extends PruebaConContenedores {
                 .containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE", "DELETE");
     }
 
+    // ---------- Comercios y movimientos ----------
+
+    @Test
+    void crea_las_tablas_de_comercios_movimientos_y_lineas() {
+        assertThat(existeTabla("comercios")).isTrue();
+        assertThat(existeTabla("movimientos")).isTrue();
+        assertThat(existeTabla("lineas_movimiento")).isTrue();
+    }
+
+    /** El nombre del comercio no se repite para el mismo usuario, sin importar mayúsculas. */
+    @Test
+    void rechaza_un_comercio_repetido_del_mismo_usuario() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "GASTO", "Mercado");
+        insertarComercio(usuario, "Éxito", categoria);
+
+        assertThatThrownBy(() -> insertarComercio(usuario, "ÉXITO", categoria))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uq_comercios_nombre");
+        insertarComercio(UUID.randomUUID(), "Éxito", categoria);
+    }
+
+    /** Un ingreso lleva categoría; un gasto no la lleva en la cabecera (va en sus líneas). */
+    @Test
+    void el_ingreso_exige_categoria_y_el_gasto_no_la_admite() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "INGRESO", "Salario");
+        UUID comercio = insertarComercio(usuario, "Éxito", insertarCategoria(usuario, "GASTO", "Mercado"));
+
+        assertThatThrownBy(() -> insertarMovimiento(usuario, "INGRESO", null, null, "10"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_movimientos_categoria");
+        assertThatThrownBy(() -> insertarMovimiento(usuario, "GASTO", categoria, comercio, "10"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_movimientos_categoria");
+        assertThatThrownBy(() -> insertarMovimiento(usuario, "INGRESO", categoria, comercio, "10"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_movimientos_comercio");
+    }
+
+    @Test
+    void rechaza_importes_y_tipos_fuera_de_las_reglas() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "INGRESO", "Salario");
+
+        assertThatThrownBy(() -> insertarMovimiento(usuario, "INGRESO", categoria, null, "0"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_movimientos_importe");
+        assertThatThrownBy(() -> insertarMovimiento(usuario, "TRASPASO", null, null, "10"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_movimientos_tipo");
+    }
+
+    /** Las líneas se numeran sin repetir dentro del gasto y se borran con él. */
+    @Test
+    void las_lineas_no_repiten_numero_y_se_borran_con_su_gasto() {
+        UUID usuario = UUID.randomUUID();
+        UUID mercado = insertarCategoria(usuario, "GASTO", "Mercado");
+        UUID gasto = insertarMovimiento(usuario, "GASTO", null, insertarComercio(usuario, "Éxito", mercado), "10");
+        insertarLinea(usuario, gasto, 1, "10", mercado);
+
+        assertThatThrownBy(() -> insertarLinea(usuario, gasto, 1, "5", mercado))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uq_lineas_movimiento_numero");
+        assertThatThrownBy(() -> insertarLinea(usuario, gasto, 2, "0", mercado))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_lineas_movimiento_valor_total");
+
+        jdbc.update("DELETE FROM movimientos WHERE id = ?", gasto);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lineas_movimiento WHERE movimiento_id = ?",
+                Integer.class, gasto)).isZero();
+    }
+
+    /** Una categoría usada por un comercio no se puede borrar. */
+    @Test
+    void no_se_puede_borrar_una_categoria_en_uso() {
+        UUID usuario = UUID.randomUUID();
+        UUID mercado = insertarCategoria(usuario, "GASTO", "Mercado");
+        insertarComercio(usuario, "Éxito", mercado);
+
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM categorias WHERE id = ?", mercado))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_comercios_categoria");
+    }
+
+    @Test
+    void la_aplicacion_tiene_exactamente_los_permisos_de_datos_sobre_comercios_movimientos_y_lineas() {
+        for (String tabla : List.of("comercios", "movimientos", "lineas_movimiento")) {
+            assertThat(permisosConcedidos(tabla)).as(tabla)
+                    .containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE", "DELETE");
+        }
+    }
+
+    private UUID insertarComercio(UUID usuario, String nombre, UUID categoria) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO comercios (id, usuario_ref, nombre, categoria_id) VALUES (?, ?, ?, ?)",
+                id, usuario, nombre, categoria);
+        return id;
+    }
+
+    private UUID insertarMovimiento(UUID usuario, String tipo, UUID categoria, UUID comercio, String importe) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO movimientos (id, usuario_ref, tipo, categoria_id, comercio_id, importe, fecha, descripcion)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'Prueba')
+                """, id, usuario, tipo, categoria, comercio, new BigDecimal(importe), LocalDate.of(2026, 12, 1));
+        return id;
+    }
+
+    private void insertarLinea(UUID usuario, UUID movimiento, int numero, String valor, UUID categoria) {
+        jdbc.update("""
+                INSERT INTO lineas_movimiento (id, usuario_ref, movimiento_id, numero, descripcion, valor_total, categoria_id)
+                VALUES (?, ?, ?, ?, 'Producto', ?, ?)
+                """, UUID.randomUUID(), usuario, movimiento, numero, new BigDecimal(valor), categoria);
+    }
+
     private boolean existeTabla(String tabla) {
         Integer tablas = jdbc.queryForObject(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?",
