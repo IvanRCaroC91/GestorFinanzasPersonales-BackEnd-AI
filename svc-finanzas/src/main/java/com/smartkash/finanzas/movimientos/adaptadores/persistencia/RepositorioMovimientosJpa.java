@@ -8,11 +8,14 @@ import com.smartkash.finanzas.movimientos.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.FiltroDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.PaginaDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioMovimientos;
+import com.smartkash.finanzas.movimientos.puertos.TotalDelMes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -124,6 +127,29 @@ class RepositorioMovimientosJpa implements RepositorioMovimientos {
     @Transactional
     public boolean eliminar(UUID usuarioId, UUID movimientoId) {
         return movimientos.eliminar(movimientoId, usuarioId) > 0;
+    }
+
+    /** Agrupa en la base los gastos efectivos del mes por comercio: una fila por comercio. */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, TotalDelMes> totalesPorComercio(UUID usuarioId, YearMonth mes) {
+        List<Object[]> filas = entityManager.createQuery("""
+                        select m.comercioId, sum(m.importe), count(m)
+                        from MovimientoEntidad m
+                        where m.usuarioRef = :usuario and m.tipo = :tipo and m.estado = :estado
+                          and m.fecha >= :inicio and m.fecha < :fin
+                        group by m.comercioId""", Object[].class)
+                .setParameter("usuario", usuarioId)
+                .setParameter("tipo", TipoDeMovimiento.GASTO.name())
+                .setParameter("estado", EstadoDeMovimiento.EFECTIVO.name())
+                .setParameter("inicio", mes.atDay(1))
+                .setParameter("fin", mes.plusMonths(1).atDay(1))
+                .getResultList();
+        Map<UUID, TotalDelMes> totales = new HashMap<>();
+        for (Object[] fila : filas) {
+            totales.put((UUID) fila[0], new TotalDelMes((BigDecimal) fila[1], (Long) fila[2]));
+        }
+        return totales;
     }
 
     /** Añade a cada cabecera sus líneas y el nombre de su comercio, conservando el orden. */

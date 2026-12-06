@@ -2,6 +2,7 @@ package com.smartkash.finanzas.movimientos.adaptadores.web;
 
 import com.smartkash.finanzas.movimientos.aplicacion.CambiarCategoriaDeComercio;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComercios;
+import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComerciosDelMes;
 import com.smartkash.finanzas.movimientos.dominio.Comercio;
 import com.smartkash.nucleo.web.errores.ErrorCampo;
 import jakarta.validation.Valid;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,20 +31,32 @@ class ComerciosController {
     static final String RUTA = "/api/v1/comercios";
 
     private final ConsultarComercios consultarComercios;
+    private final ConsultarComerciosDelMes consultarComerciosDelMes;
     private final CambiarCategoriaDeComercio cambiarCategoria;
 
-    ComerciosController(ConsultarComercios consultarComercios, CambiarCategoriaDeComercio cambiarCategoria) {
+    ComerciosController(ConsultarComercios consultarComercios, ConsultarComerciosDelMes consultarComerciosDelMes,
+                        CambiarCategoriaDeComercio cambiarCategoria) {
         this.consultarComercios = consultarComercios;
+        this.consultarComerciosDelMes = consultarComerciosDelMes;
         this.cambiarCategoria = cambiarCategoria;
     }
 
-    /** Lista los comercios del usuario ordenados por nombre, filtrados por texto si se envía. */
+    /**
+     * Lista los comercios del usuario ordenados por nombre, filtrados por texto si se envía. Con
+     * {@code mes} ({@code AAAA-MM}), cada comercio lleva su gasto y su número de compras de ese mes.
+     */
     @GetMapping
     List<ComercioRespuesta> listar(@AuthenticationPrincipal Jwt token,
-                                   @RequestParam(required = false) String texto) {
+                                   @RequestParam(required = false) String texto,
+                                   @RequestParam(required = false) YearMonth mes) {
         if (texto != null && texto.length() > Comercio.LARGO_MAXIMO_DEL_NOMBRE) {
             throw new SolicitudInvalida(List.of(new ErrorCampo("texto",
                     "El texto admite como máximo " + Comercio.LARGO_MAXIMO_DEL_NOMBRE + " caracteres")));
+        }
+        if (mes != null) {
+            return consultarComerciosDelMes.consultar(duenoDe(token), texto, mes).stream()
+                    .map(ComercioRespuesta::de)
+                    .toList();
         }
         return consultarComercios.consultar(duenoDe(token), texto).stream()
                 .map(ComercioRespuesta::de)

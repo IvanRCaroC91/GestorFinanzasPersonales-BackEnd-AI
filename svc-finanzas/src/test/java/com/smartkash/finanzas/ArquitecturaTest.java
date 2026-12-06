@@ -42,10 +42,11 @@ class ArquitecturaTest {
     private static final String PAQUETE_CATEGORIAS = "com.smartkash.finanzas.categorias..";
     private static final String PAQUETE_PRESUPUESTOS = "com.smartkash.finanzas.presupuestos..";
     private static final String PAQUETE_MOVIMIENTOS = "com.smartkash.finanzas.movimientos..";
+    private static final String PAQUETE_INFORMES = "com.smartkash.finanzas.informes..";
 
     /** Todas las funcionalidades del servicio. */
     private static final String[] FUNCIONALIDADES = {
-            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS};
+            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -233,6 +234,25 @@ class ArquitecturaTest {
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "com.smartkash.finanzas.categorias.aplicacion..",
                             "com.smartkash.finanzas.categorias.adaptadores..");
+
+    /**
+     * Los informes solo leen: consultan categorías a través de su dominio y su puerto, y no usan
+     * clases de presupuestos, movimientos ni cuentas. Sus datos los obtienen con consultas propias.
+     */
+    @ArchTest
+    static final ArchRule informes_solo_usa_el_dominio_y_el_puerto_de_categorias =
+            noClasses().that().resideInAPackage(PAQUETE_INFORMES)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.smartkash.finanzas.categorias.aplicacion..",
+                            "com.smartkash.finanzas.categorias.adaptadores..",
+                            PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_CUENTAS);
+
+    /** Ninguna funcionalidad depende de los informes: son el último eslabón de la cadena. */
+    @ArchTest
+    static final ArchRule ninguna_funcionalidad_depende_de_los_informes =
+            noClasses().that().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_INFORMES);
 
     /** Las cuentas no dependen de las demás funcionalidades. */
     @ArchTest

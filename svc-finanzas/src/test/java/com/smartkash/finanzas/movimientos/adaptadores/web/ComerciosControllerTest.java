@@ -21,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,42 @@ class ComerciosControllerTest extends PruebaConContenedores {
         assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
         assertThat(erroresPorCampo(cuerpo(resultado)))
                 .containsExactly("texto: El texto admite como máximo 100 caracteres");
+    }
+
+    @Test
+    void con_mes_incluye_el_gasto_y_las_compras_del_mes_de_cada_comercio() throws Exception {
+        UUID ana = UUID.randomUUID();
+        UUID mercado = categoria(ana, "GASTO", "Mercado");
+        YearMonth mes = YearMonth.now(Movimiento.ZONA_CONTABLE).minusMonths(1);
+        registrarGasto(ana, "Éxito", mercado, mes.atDay(3), "1000");
+        registrarGasto(ana, "Éxito", null, mes.atDay(10), "500.50");
+        registrarGasto(ana, "Éxito", null, mes.minusMonths(1).atDay(10), "9000");
+        String anulado = cuerpo(registrarGasto(ana, "Éxito", null, mes.atDay(11), "7000")).get("id").asString();
+        jdbc.update("UPDATE movimientos SET estado = 'ANULADO', motivo_anulacion = 'Prueba' WHERE id = ?",
+                UUID.fromString(anulado));
+        registrarGasto(ana, "D1", mercado, mes.minusMonths(1).atDay(10), "3000");
+
+        MvcResult resultado = mvc.perform(get(RUTA).with(tokenDe(ana)).param("mes", mes.toString())).andReturn();
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
+        JsonNode comercios = cuerpo(resultado);
+        assertThat(comercios).hasSize(2);
+        assertThat(campos(comercios.get(0))).containsExactlyInAnyOrder(
+                "id", "nombre", "categoriaId", "version", "totalMes", "numeroMovimientos");
+        assertThat(comercios.get(0).get("nombre").asString()).isEqualTo("D1");
+        assertThat(comercios.get(0).get("numeroMovimientos").asInt()).isZero();
+        assertThat(comercios.get(1).get("nombre").asString()).isEqualTo("Éxito");
+        assertThat(comercios.get(1).get("numeroMovimientos").asInt()).isEqualTo(2);
+        assertThat(resultado.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("\"totalMes\":0.00").contains("\"totalMes\":1500.50");
+    }
+
+    @Test
+    void un_mes_mal_escrito_responde_400() throws Exception {
+        MvcResult resultado = mvc.perform(get(RUTA).with(tokenDe(UUID.randomUUID())).param("mes", "2026-13"))
+                .andReturn();
+
+        assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
     }
 
     // ---------- Cambiar la categoría por defecto ----------
@@ -249,11 +286,16 @@ class ComerciosControllerTest extends PruebaConContenedores {
     }
 
     private MvcResult registrarGasto(UUID usuario, String comercio, UUID categoria) throws Exception {
+        return registrarGasto(usuario, comercio, categoria, AYER, "1000");
+    }
+
+    private MvcResult registrarGasto(UUID usuario, String comercio, UUID categoria, LocalDate fecha, String valor)
+            throws Exception {
         String categoriaComercio = categoria == null ? "" : ", \"categoriaComercioId\": \"" + categoria + "\"";
         String json = """
                 {"tipo": "GASTO", "fecha": "%s", "comercio": "%s"%s,
-                 "lineas": [{"descripcion": "Producto", "valorTotal": 1000}]}
-                """.formatted(AYER, comercio, categoriaComercio);
+                 "lineas": [{"descripcion": "Producto", "valorTotal": %s}]}
+                """.formatted(fecha, comercio, categoriaComercio, valor);
         return mvc.perform(post("/api/v1/movimientos").with(tokenDe(usuario))
                 .contentType(MediaType.APPLICATION_JSON).content(json)).andReturn();
     }

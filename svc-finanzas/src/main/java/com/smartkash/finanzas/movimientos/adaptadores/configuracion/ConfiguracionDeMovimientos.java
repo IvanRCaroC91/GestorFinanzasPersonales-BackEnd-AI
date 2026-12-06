@@ -4,6 +4,7 @@ import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
 import com.smartkash.finanzas.movimientos.aplicacion.BuscarMovimientos;
 import com.smartkash.finanzas.movimientos.aplicacion.CambiarCategoriaDeComercio;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComercios;
+import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComerciosDelMes;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.EliminarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.RegistrarMovimiento;
@@ -46,6 +47,12 @@ class ConfiguracionDeMovimientos {
     @Bean
     ConsultarComercios consultarComercios(RepositorioComercios comercios) {
         return new ConsultarComercios(comercios);
+    }
+
+    @Bean
+    ConsultarComerciosDelMes consultarComerciosDelMes(RepositorioComercios comercios,
+                                                      RepositorioMovimientos movimientos) {
+        return new ConsultarComerciosDelMes(comercios, movimientos);
     }
 
     @Bean

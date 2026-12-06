@@ -6,12 +6,16 @@ import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
 import com.smartkash.finanzas.movimientos.dominio.Comercio;
 import com.smartkash.finanzas.movimientos.dominio.ComercioNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.ConflictoDeComercio;
+import com.smartkash.finanzas.movimientos.dominio.EstadoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
+import com.smartkash.finanzas.movimientos.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.FiltroDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.PaginaDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioComercios;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioMovimientos;
+import com.smartkash.finanzas.movimientos.puertos.TotalDelMes;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -186,6 +190,19 @@ final class EnMemoria {
             filas.remove(movimientoId);
             duenos.remove(movimientoId);
             return true;
+        }
+
+        @Override
+        public Map<UUID, TotalDelMes> totalesPorComercio(UUID usuarioId, YearMonth mes) {
+            Map<UUID, TotalDelMes> totales = new HashMap<>();
+            filas.values().stream()
+                    .filter(m -> usuarioId.equals(duenos.get(m.id())))
+                    .filter(m -> m.tipo() == TipoDeMovimiento.GASTO && m.estado() == EstadoDeMovimiento.EFECTIVO)
+                    .filter(m -> YearMonth.from(m.fecha()).equals(mes))
+                    .forEach(m -> totales.merge(m.comercioId(), new TotalDelMes(m.importe(), 1),
+                            (a, b) -> new TotalDelMes(a.total().add(b.total()),
+                                    a.numeroMovimientos() + b.numeroMovimientos())));
+            return totales;
         }
     }
 }

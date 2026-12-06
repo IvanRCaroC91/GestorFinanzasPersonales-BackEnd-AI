@@ -2,6 +2,8 @@ package com.smartkash.finanzas.movimientos.puertos;
 
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
 
+import java.time.YearMonth;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,4 +28,11 @@ public interface RepositorioMovimientos {
      * @return {@code true} si existía y se eliminó
      */
     boolean eliminar(UUID usuarioId, UUID movimientoId);
+
+    /**
+     * Suma por comercio los gastos efectivos del usuario con fecha dentro del mes.
+     *
+     * @return el total y el número de compras de cada comercio con alguna compra en el mes
+     */
+    Map<UUID, TotalDelMes> totalesPorComercio(UUID usuarioId, YearMonth mes);
 }
