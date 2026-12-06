@@ -36,6 +36,16 @@ class ArquitecturaTest {
 
     private static final String PAQUETE_SEGURIDAD = "com.smartkash.finanzas.seguridad..";
     private static final String PAQUETE_CUENTAS = "com.smartkash.finanzas.cuentas..";
+    private static final String PAQUETE_CATEGORIAS = "com.smartkash.finanzas.categorias..";
+    private static final String PAQUETE_PRESUPUESTOS = "com.smartkash.finanzas.presupuestos..";
+
+    /** Todas las funcionalidades del servicio. */
+    private static final String[] FUNCIONALIDADES = {PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS};
+
+    private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
+            "com.smartkash.finanzas.categorias.adaptadores.persistencia";
+    private static final String PAQUETE_PERSISTENCIA_PRESUPUESTOS =
+            "com.smartkash.finanzas.presupuestos.adaptadores.persistencia";
 
     /**
      * El dominio (las reglas de negocio) debe ser Java puro: nada de Spring, de JPA ni de la
@@ -141,7 +151,7 @@ class ArquitecturaTest {
     @ArchTest
     static final ArchRule la_seguridad_no_depende_de_las_funcionalidades =
             noClasses().that().resideInAPackage(PAQUETE_SEGURIDAD)
-                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_CUENTAS);
+                    .should().dependOnClassesThat().resideInAnyPackage(FUNCIONALIDADES);
 
     /**
      * Las funcionalidades tampoco dependen de las clases de seguridad del servicio: reciben el
@@ -150,6 +160,45 @@ class ArquitecturaTest {
      */
     @ArchTest
     static final ArchRule las_funcionalidades_no_dependen_de_la_seguridad =
-            noClasses().that().resideInAPackage(PAQUETE_CUENTAS)
+            noClasses().that().resideInAnyPackage(FUNCIONALIDADES)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SEGURIDAD);
+
+    /** La entidad y la interfaz Spring Data de categorías solo se usan en su paquete de persistencia. */
+    @ArchTest
+    static final ArchRule solo_la_persistencia_de_categorias_usa_su_entidad_y_spring_data =
+            noClasses().that().resideOutsideOfPackage(PAQUETE_PERSISTENCIA_CATEGORIAS)
+                    .should().dependOnClassesThat(
+                            name(PAQUETE_PERSISTENCIA_CATEGORIAS + ".CategoriaEntidad")
+                                    .or(name(PAQUETE_PERSISTENCIA_CATEGORIAS + ".CategoriasSpringData")));
+
+    /** La entidad y la interfaz Spring Data de presupuestos solo se usan en su paquete de persistencia. */
+    @ArchTest
+    static final ArchRule solo_la_persistencia_de_presupuestos_usa_su_entidad_y_spring_data =
+            noClasses().that().resideOutsideOfPackage(PAQUETE_PERSISTENCIA_PRESUPUESTOS)
+                    .should().dependOnClassesThat(
+                            name(PAQUETE_PERSISTENCIA_PRESUPUESTOS + ".PresupuestoEntidad")
+                                    .or(name(PAQUETE_PERSISTENCIA_PRESUPUESTOS + ".PresupuestosSpringData")));
+
+    /**
+     * Presupuestos consulta categorías solo a través de su dominio y su puerto; nunca usa sus
+     * casos de uso ni sus adaptadores.
+     */
+    @ArchTest
+    static final ArchRule presupuestos_solo_usa_el_dominio_y_el_puerto_de_categorias =
+            noClasses().that().resideInAPackage(PAQUETE_PRESUPUESTOS)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.smartkash.finanzas.categorias.aplicacion..",
+                            "com.smartkash.finanzas.categorias.adaptadores..");
+
+    /** La dependencia entre áreas va en un solo sentido: categorías no conoce presupuestos. */
+    @ArchTest
+    static final ArchRule categorias_no_depende_de_presupuestos =
+            noClasses().that().resideInAPackage(PAQUETE_CATEGORIAS)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_PRESUPUESTOS);
+
+    /** Las cuentas no dependen de categorías ni de presupuestos. */
+    @ArchTest
+    static final ArchRule cuentas_no_depende_de_otras_funcionalidades =
+            noClasses().that().resideInAPackage(PAQUETE_CUENTAS)
+                    .should().dependOnClassesThat().resideInAnyPackage(PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS);
 }

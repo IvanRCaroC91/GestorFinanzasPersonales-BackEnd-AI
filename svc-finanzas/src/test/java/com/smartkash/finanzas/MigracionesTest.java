@@ -6,6 +6,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -147,6 +148,137 @@ class MigracionesTest extends PruebaConContenedores {
     @Test
     void la_aplicacion_no_tiene_permisos_sobre_el_historial_de_migraciones() {
         assertThat(permisosConcedidos("flyway_schema_history")).isEmpty();
+    }
+
+    // ---------- Categorías ----------
+
+    /** La migración de categorías crea su tabla y la del registro de siembra. */
+    @Test
+    void crea_las_tablas_de_categorias_y_de_siembra() {
+        assertThat(existeTabla("categorias")).isTrue();
+        assertThat(existeTabla("usuarios_sembrados")).isTrue();
+    }
+
+    /** Una categoría solo puede ser de ingreso o de gasto. */
+    @Test
+    void rechaza_un_tipo_de_categoria_desconocido() {
+        assertThatThrownBy(() -> insertarCategoria(UUID.randomUUID(), "AHORRO", "Fondo"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_categorias_tipo");
+    }
+
+    /**
+     * El nombre no se repite dentro del mismo tipo para el mismo usuario, sin importar
+     * mayúsculas; en otro tipo o para otro usuario sí se permite.
+     */
+    @Test
+    void rechaza_un_nombre_de_categoria_repetido_en_el_mismo_tipo() {
+        UUID usuario = UUID.randomUUID();
+        insertarCategoria(usuario, "GASTO", "Viajes");
+
+        assertThatThrownBy(() -> insertarCategoria(usuario, "GASTO", "VIAJES"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("idx_categorias_nombre");
+        insertarCategoria(usuario, "INGRESO", "Viajes");
+        insertarCategoria(UUID.randomUUID(), "GASTO", "Viajes");
+    }
+
+    /** Un usuario solo puede quedar registrado una vez como sembrado. */
+    @Test
+    void rechaza_registrar_dos_veces_la_siembra_del_mismo_usuario() {
+        UUID usuario = UUID.randomUUID();
+        jdbc.update("INSERT INTO usuarios_sembrados (usuario_ref) VALUES (?)", usuario);
+
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO usuarios_sembrados (usuario_ref) VALUES (?)", usuario))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("pk_usuarios_sembrados");
+    }
+
+    @Test
+    void la_aplicacion_tiene_exactamente_los_permisos_de_datos_sobre_las_categorias() {
+        assertThat(permisosConcedidos("categorias"))
+                .containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE", "DELETE");
+    }
+
+    /** El registro de siembra no se modifica: solo se consulta, se inserta o se borra. */
+    @Test
+    void la_aplicacion_no_puede_modificar_el_registro_de_siembra() {
+        assertThat(permisosConcedidos("usuarios_sembrados"))
+                .containsExactlyInAnyOrder("SELECT", "INSERT", "DELETE");
+    }
+
+    // ---------- Presupuestos ----------
+
+    @Test
+    void crea_la_tabla_de_presupuestos() {
+        assertThat(existeTabla("presupuestos")).isTrue();
+    }
+
+    /** Un solo presupuesto por usuario, categoría y mes. */
+    @Test
+    void rechaza_dos_presupuestos_de_la_misma_categoria_y_mes() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "GASTO", "Mercado");
+        insertarPresupuesto(usuario, categoria, LocalDate.of(2026, 12, 1), "100");
+
+        assertThatThrownBy(() -> insertarPresupuesto(usuario, categoria, LocalDate.of(2026, 12, 1), "200"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uq_presupuestos_categoria_mes");
+        insertarPresupuesto(usuario, categoria, LocalDate.of(2027, 1, 1), "100");
+    }
+
+    @Test
+    void rechaza_un_limite_que_no_es_positivo() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "GASTO", "Mercado");
+
+        assertThatThrownBy(() -> insertarPresupuesto(usuario, categoria, LocalDate.of(2026, 12, 1), "0"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_presupuestos_limite");
+    }
+
+    /** El mes se guarda siempre como el primer día. */
+    @Test
+    void rechaza_un_mes_que_no_empieza_el_dia_uno() {
+        UUID usuario = UUID.randomUUID();
+        UUID categoria = insertarCategoria(usuario, "GASTO", "Mercado");
+
+        assertThatThrownBy(() -> insertarPresupuesto(usuario, categoria, LocalDate.of(2026, 12, 15), "100"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_presupuestos_mes");
+    }
+
+    @Test
+    void rechaza_un_presupuesto_de_una_categoria_inexistente() {
+        assertThatThrownBy(() -> insertarPresupuesto(
+                UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 1), "100"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_presupuestos_categoria");
+    }
+
+    @Test
+    void la_aplicacion_tiene_exactamente_los_permisos_de_datos_sobre_los_presupuestos() {
+        assertThat(permisosConcedidos("presupuestos"))
+                .containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE", "DELETE");
+    }
+
+    private boolean existeTabla(String tabla) {
+        Integer tablas = jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?",
+                Integer.class, tabla);
+        return tablas != null && tablas == 1;
+    }
+
+    private UUID insertarCategoria(UUID usuario, String tipo, String nombre) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO categorias (id, usuario_ref, tipo, nombre) VALUES (?, ?, ?, ?)",
+                id, usuario, tipo, nombre);
+        return id;
+    }
+
+    private void insertarPresupuesto(UUID usuario, UUID categoria, LocalDate mes, String limite) {
+        jdbc.update("INSERT INTO presupuestos (id, usuario_ref, categoria_id, mes, limite) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), usuario, categoria, mes, new BigDecimal(limite));
     }
 
     /**
