@@ -16,6 +16,10 @@ public record LineaDeGasto(UUID id, int numero, String descripcion, BigDecimal c
 
     public static final int LARGO_MAXIMO_DE_LA_DESCRIPCION = 200;
 
+    /** Forma de la cantidad: hasta 9 dígitos enteros y 3 decimales. */
+    public static final int DIGITOS_ENTEROS_DE_LA_CANTIDAD = Importes.DIGITOS_ENTEROS_DE_LA_CANTIDAD;
+    public static final int DECIMALES_DE_LA_CANTIDAD = Importes.DECIMALES_DE_LA_CANTIDAD;
+
     public LineaDeGasto {
         Objects.requireNonNull(id, "El identificador es obligatorio");
         Objects.requireNonNull(categoriaId, "La categoría de la línea es obligatoria");

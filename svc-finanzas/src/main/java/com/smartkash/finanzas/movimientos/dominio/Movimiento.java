@@ -33,6 +33,11 @@ public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, Loc
     public static final int LARGO_MAXIMO_DE_LAS_NOTAS = 500;
     public static final int MAXIMO_DE_LINEAS = 100;
 
+    /** Forma y tope de un importe: hasta 12 dígitos enteros y 2 decimales. */
+    public static final int DIGITOS_ENTEROS_DEL_IMPORTE = 12;
+    public static final int DECIMALES_DEL_IMPORTE = Importes.DECIMALES_DEL_DINERO;
+    public static final BigDecimal IMPORTE_MAXIMO = Importes.MAXIMO;
+
     public Movimiento {
         Objects.requireNonNull(id, "El identificador es obligatorio");
         Objects.requireNonNull(tipo, "El tipo es obligatorio");

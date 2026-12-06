@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameStartingWith;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -137,6 +138,16 @@ class ArquitecturaTest {
     static final ArchRule la_web_no_usa_la_persistencia =
             noClasses().that().resideInAPackage("..adaptadores.web..")
                     .should().dependOnClassesThat().resideInAPackage("..adaptadores.persistencia..");
+
+    /**
+     * Un controlador no usa los repositorios aunque sean interfaces del negocio: siempre pasa
+     * por un caso de uso, que es donde se comprueban las reglas.
+     */
+    @ArchTest
+    static final ArchRule la_web_no_usa_los_repositorios =
+            noClasses().that().resideInAPackage("..adaptadores.web..")
+                    .should().dependOnClassesThat(resideInAPackage("..puertos..")
+                            .and(simpleNameStartingWith("Repositorio")));
 
     /**
      * Las rutas HTTP solo se publican desde los adaptadores web. Una ruta en otro sitio quedaría
