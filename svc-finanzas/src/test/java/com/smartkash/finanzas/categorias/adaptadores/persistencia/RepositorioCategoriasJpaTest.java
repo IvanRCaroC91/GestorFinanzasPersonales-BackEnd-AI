@@ -65,6 +65,41 @@ class RepositorioCategoriasJpaTest extends PruebaConContenedores {
                 Integer.class, usuario)).isEqualTo(1);
     }
 
+    @Test
+    void guarda_y_relee_el_color_y_el_icono() {
+        UUID usuario = UUID.randomUUID();
+        Categoria nueva = new Categoria(UUID.randomUUID(), TipoDeCategoria.GASTO, "Mascotas", "#FDD835", "dog", 0L);
+
+        repositorio.guardar(usuario, nueva);
+
+        assertThat(repositorio.buscar(usuario, nueva.id())).contains(nueva);
+    }
+
+    @Test
+    void la_siembra_guarda_el_color_y_el_icono_de_cada_categoria() {
+        UUID usuario = UUID.randomUUID();
+
+        repositorio.sembrarSiFalta(usuario, CategoriasPorDefecto.nuevas());
+
+        assertThat(repositorio.listar(usuario)).hasSize(CATEGORIAS_POR_DEFECTO)
+                .allSatisfy(categoria -> {
+                    assertThat(categoria.color()).isNotNull();
+                    assertThat(categoria.icono()).isNotNull();
+                });
+    }
+
+    @Test
+    void actualizar_cambia_el_color_y_sube_la_version() {
+        UUID usuario = UUID.randomUUID();
+        Categoria original = repositorio.guardar(usuario, categoria(TipoDeCategoria.GASTO, "Viajes"));
+
+        Categoria cambiada = repositorio.actualizar(usuario, original.conColor("#000000").conIcono("plane"));
+
+        assertThat(cambiada.color()).isEqualTo("#000000");
+        assertThat(cambiada.icono()).isEqualTo("plane");
+        assertThat(cambiada.version()).isEqualTo(1);
+    }
+
     // ---------- Carrera de unicidad ----------
 
     @Test

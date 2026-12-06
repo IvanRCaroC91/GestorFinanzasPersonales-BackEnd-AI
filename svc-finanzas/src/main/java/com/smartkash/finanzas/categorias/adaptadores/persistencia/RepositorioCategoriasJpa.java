@@ -117,11 +117,13 @@ class RepositorioCategoriasJpa implements RepositorioCategorias {
     }
 
     private static Categoria aDominio(CategoriaEntidad fila) {
-        return new Categoria(fila.id(), TipoDeCategoria.valueOf(fila.tipo()), fila.nombre(), fila.version());
+        return new Categoria(fila.id(), TipoDeCategoria.valueOf(fila.tipo()), fila.nombre(),
+                fila.color(), fila.icono(), fila.version());
     }
 
     private static CategoriaEntidad aEntidad(UUID usuarioId, Categoria categoria, Long version) {
         return new CategoriaEntidad(
-                categoria.id(), usuarioId, categoria.tipo().name(), categoria.nombre(), version);
+                categoria.id(), usuarioId, categoria.tipo().name(), categoria.nombre(),
+                categoria.color(), categoria.icono(), version);
     }
 }
