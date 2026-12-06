@@ -38,9 +38,11 @@ class ArquitecturaTest {
     private static final String PAQUETE_CUENTAS = "com.smartkash.finanzas.cuentas..";
     private static final String PAQUETE_CATEGORIAS = "com.smartkash.finanzas.categorias..";
     private static final String PAQUETE_PRESUPUESTOS = "com.smartkash.finanzas.presupuestos..";
+    private static final String PAQUETE_MOVIMIENTOS = "com.smartkash.finanzas.movimientos..";
 
     /** Todas las funcionalidades del servicio. */
-    private static final String[] FUNCIONALIDADES = {PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS};
+    private static final String[] FUNCIONALIDADES = {
+            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -190,15 +192,27 @@ class ArquitecturaTest {
                             "com.smartkash.finanzas.categorias.aplicacion..",
                             "com.smartkash.finanzas.categorias.adaptadores..");
 
-    /** La dependencia entre áreas va en un solo sentido: categorías no conoce presupuestos. */
+    /** La dependencia entre áreas va en un solo sentido: categorías no conoce a quienes la usan. */
     @ArchTest
     static final ArchRule categorias_no_depende_de_presupuestos =
             noClasses().that().resideInAPackage(PAQUETE_CATEGORIAS)
-                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_PRESUPUESTOS);
+                    .should().dependOnClassesThat().resideInAnyPackage(PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS);
 
-    /** Las cuentas no dependen de categorías ni de presupuestos. */
+    /**
+     * Movimientos consulta categorías solo a través de su dominio y su puerto; nunca usa sus
+     * casos de uso ni sus adaptadores.
+     */
+    @ArchTest
+    static final ArchRule movimientos_solo_usa_el_dominio_y_el_puerto_de_categorias =
+            noClasses().that().resideInAPackage(PAQUETE_MOVIMIENTOS)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.smartkash.finanzas.categorias.aplicacion..",
+                            "com.smartkash.finanzas.categorias.adaptadores..");
+
+    /** Las cuentas no dependen de las demás funcionalidades. */
     @ArchTest
     static final ArchRule cuentas_no_depende_de_otras_funcionalidades =
             noClasses().that().resideInAPackage(PAQUETE_CUENTAS)
-                    .should().dependOnClassesThat().resideInAnyPackage(PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS);
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS);
 }

@@ -1,0 +1,118 @@
+package com.smartkash.finanzas.movimientos.dominio;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Ingreso o gasto de la persona.
+ *
+ * <p>El ingreso lleva importe y categoría, sin comercio ni líneas. El gasto lleva comercio y
+ * entre 1 y 100 líneas, cada una con su categoría; su importe es la suma de las líneas.</p>
+ *
+ * @param categoriaId categoría del ingreso; {@code null} en el gasto
+ * @param comercioId  comercio del gasto; {@code null} en el ingreso
+ * @param comercio    nombre del comercio del gasto; {@code null} en el ingreso
+ * @param notas       notas libres o {@code null}
+ * @param creadoEn    instante del registro
+ * @param version     contador de cambios para el control de concurrencia optimista
+ */
+public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, LocalDate fecha,
+                         UUID categoriaId, UUID comercioId, String comercio, String descripcion,
+                         String notas, EstadoDeMovimiento estado, OrigenDeMovimiento origen,
+                         List<LineaDeGasto> lineas, Instant creadoEn, long version) {
+
+    /** Zona horaria en la que se calculan la fecha contable y los meses. */
+    public static final ZoneId ZONA_CONTABLE = ZoneId.of("America/Bogota");
+
+    public static final int LARGO_MAXIMO_DE_LA_DESCRIPCION = 140;
+    public static final int LARGO_MAXIMO_DE_LAS_NOTAS = 500;
+    public static final int MAXIMO_DE_LINEAS = 100;
+
+    public Movimiento {
+        Objects.requireNonNull(id, "El identificador es obligatorio");
+        Objects.requireNonNull(tipo, "El tipo es obligatorio");
+        Objects.requireNonNull(fecha, "La fecha es obligatoria");
+        Objects.requireNonNull(estado, "El estado es obligatorio");
+        Objects.requireNonNull(origen, "El origen es obligatorio");
+        Objects.requireNonNull(creadoEn, "La fecha de registro es obligatoria");
+        importe = Importes.dinero(importe, "El importe");
+        descripcion = Importes.texto(descripcion, LARGO_MAXIMO_DE_LA_DESCRIPCION, "La descripción");
+        notas = limpiarNotas(notas);
+        lineas = lineas == null ? List.of() : List.copyOf(lineas);
+        if (version < 0) {
+            throw new IllegalArgumentException("La versión no puede ser negativa");
+        }
+        if (tipo == TipoDeMovimiento.INGRESO) {
+            validarIngreso(categoriaId, comercioId, comercio, lineas);
+        } else {
+            validarGasto(importe, categoriaId, comercioId, lineas);
+        }
+    }
+
+    /** Crea un ingreso manual y efectivo. */
+    public static Movimiento ingreso(UUID id, BigDecimal importe, LocalDate fecha, UUID categoriaId,
+                                     String descripcion, String notas, Instant creadoEn) {
+        return new Movimiento(id, TipoDeMovimiento.INGRESO, importe, fecha, categoriaId, null, null,
+                descripcion, notas, EstadoDeMovimiento.EFECTIVO, OrigenDeMovimiento.MANUAL, List.of(), creadoEn, 0L);
+    }
+
+    /**
+     * Crea un gasto manual y efectivo en un comercio. El importe es la suma de las líneas y, si
+     * no hay descripción, se usa el nombre del comercio.
+     */
+    public static Movimiento gasto(UUID id, LocalDate fecha, Comercio comercio, String descripcion,
+                                   String notas, List<LineaDeGasto> lineas, Instant creadoEn) {
+        Objects.requireNonNull(comercio, "El comercio es obligatorio");
+        Objects.requireNonNull(lineas, "Las líneas son obligatorias");
+        String texto = descripcion == null || descripcion.isBlank() ? comercio.nombre() : descripcion;
+        return new Movimiento(id, TipoDeMovimiento.GASTO, sumar(lineas), fecha, null, comercio.id(),
+                comercio.nombre(), texto, notas, EstadoDeMovimiento.EFECTIVO, OrigenDeMovimiento.MANUAL,
+                lineas, creadoEn, 0L);
+    }
+
+    private static void validarIngreso(UUID categoriaId, UUID comercioId, String comercio, List<LineaDeGasto> lineas) {
+        Objects.requireNonNull(categoriaId, "La categoría del ingreso es obligatoria");
+        if (comercioId != null || comercio != null || !lineas.isEmpty()) {
+            throw new IllegalArgumentException("Un ingreso no lleva comercio ni líneas");
+        }
+    }
+
+    private static void validarGasto(BigDecimal importe, UUID categoriaId, UUID comercioId, List<LineaDeGasto> lineas) {
+        Objects.requireNonNull(comercioId, "El comercio del gasto es obligatorio");
+        if (categoriaId != null) {
+            throw new IllegalArgumentException("En un gasto la categoría va en cada línea");
+        }
+        if (lineas.isEmpty() || lineas.size() > MAXIMO_DE_LINEAS) {
+            throw new IllegalArgumentException("Un gasto lleva entre 1 y " + MAXIMO_DE_LINEAS + " líneas");
+        }
+        for (int i = 0; i < lineas.size(); i++) {
+            if (lineas.get(i).numero() != i + 1) {
+                throw new IllegalArgumentException("Las líneas se numeran de forma consecutiva desde 1");
+            }
+        }
+        if (importe.compareTo(sumar(lineas)) != 0) {
+            throw new IllegalArgumentException("El importe del gasto debe ser la suma de sus líneas");
+        }
+    }
+
+    private static BigDecimal sumar(List<LineaDeGasto> lineas) {
+        return lineas.stream().map(LineaDeGasto::valorTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static String limpiarNotas(String notas) {
+        if (notas == null || notas.isBlank()) {
+            return null;
+        }
+        String limpias = notas.strip();
+        if (limpias.length() > LARGO_MAXIMO_DE_LAS_NOTAS) {
+            throw new IllegalArgumentException(
+                    "Las notas admiten como máximo " + LARGO_MAXIMO_DE_LAS_NOTAS + " caracteres");
+        }
+        return limpias;
+    }
+}
