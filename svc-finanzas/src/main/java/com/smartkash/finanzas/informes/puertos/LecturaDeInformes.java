@@ -1,8 +1,10 @@
 package com.smartkash.finanzas.informes.puertos;
 
+import com.smartkash.finanzas.informes.dominio.CifrasDelMes;
 import com.smartkash.finanzas.informes.dominio.EjecucionDelMes;
 import com.smartkash.finanzas.informes.dominio.GastoDeCategoria;
 import com.smartkash.finanzas.informes.dominio.LineaDeCategoria;
+import com.smartkash.finanzas.informes.dominio.MesDeEvolucion;
 
 import java.time.YearMonth;
 import java.util.List;
@@ -27,4 +29,16 @@ public interface LecturaDeInformes {
 
     /** Líneas del mes de una categoría, del gasto más reciente al más antiguo. */
     List<LineaDeCategoria> lineasDeCategoria(UUID usuarioId, UUID categoriaId, YearMonth mes);
+
+    /**
+     * Ingresos, gastos y número de movimientos efectivos del mes, y saldo calculado de las
+     * cuentas activas del usuario.
+     */
+    CifrasDelMes cifrasDelMes(UUID usuarioId, YearMonth mes);
+
+    /**
+     * Ingresos y gastos efectivos de cada mes entre {@code desde} y {@code hasta}, ambos incluidos
+     * y en orden. Los meses sin movimientos también aparecen, en cero.
+     */
+    List<MesDeEvolucion> evolucion(UUID usuarioId, YearMonth desde, YearMonth hasta);
 }
