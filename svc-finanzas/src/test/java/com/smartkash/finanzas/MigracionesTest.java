@@ -381,6 +381,98 @@ class MigracionesTest extends PruebaConContenedores {
         }
     }
 
+    // ---------- Metas de ahorro e idempotencia ----------
+
+    @Test
+    void crea_las_tablas_de_metas_aportes_e_idempotencia() {
+        assertThat(existeTabla("metas")).isTrue();
+        assertThat(existeTabla("aportes_meta")).isTrue();
+        assertThat(existeTabla("idempotencia")).isTrue();
+    }
+
+    /** El objetivo es positivo y el estado, uno de los cuatro conocidos. */
+    @Test
+    void rechaza_una_meta_con_objetivo_no_positivo_o_estado_desconocido() {
+        assertThatThrownBy(() -> insertarMeta(UUID.randomUUID(), "0", "ACTIVA"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_metas_objetivo");
+        assertThatThrownBy(() -> insertarMeta(UUID.randomUUID(), "100", "PAUSADA"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_metas_estado");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO metas (id, usuario_ref, nombre, objetivo, fecha_objetivo) VALUES (?, ?, '  ', 100, ?)",
+                UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2027, 1, 1)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_metas_nombre");
+    }
+
+    /** Un aporte es de un tipo conocido, con importe positivo, y se borra con su meta. */
+    @Test
+    void los_aportes_validan_tipo_e_importe_y_se_borran_con_su_meta() {
+        UUID usuario = UUID.randomUUID();
+        UUID meta = insertarMeta(usuario, "100", "ACTIVA");
+        insertarAporte(usuario, meta, "APORTE", "10");
+
+        assertThatThrownBy(() -> insertarAporte(usuario, meta, "REGALO", "10"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_aportes_meta_tipo");
+        assertThatThrownBy(() -> insertarAporte(usuario, meta, "RETIRO", "0"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_aportes_meta_importe");
+
+        jdbc.update("DELETE FROM metas WHERE id = ?", meta);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM aportes_meta WHERE meta_id = ?", Integer.class, meta))
+                .isZero();
+    }
+
+    /** Una clave de idempotencia se guarda una sola vez por operación protegida. */
+    @Test
+    void rechaza_repetir_una_clave_de_idempotencia_en_la_misma_operacion() {
+        String ambito = "prueba:" + UUID.randomUUID();
+        insertarClave(ambito, "clave");
+
+        assertThatThrownBy(() -> insertarClave(ambito, "clave"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("pk_idempotencia");
+        insertarClave("otra:" + UUID.randomUUID(), "clave");
+    }
+
+    @Test
+    void la_aplicacion_tiene_exactamente_los_permisos_de_datos_sobre_las_metas() {
+        assertThat(permisosConcedidos("metas")).containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE", "DELETE");
+    }
+
+    /** Aportes y claves de idempotencia no se modifican: solo se consultan, se insertan o se borran. */
+    @Test
+    void la_aplicacion_no_puede_modificar_aportes_ni_claves_de_idempotencia() {
+        for (String tabla : List.of("aportes_meta", "idempotencia")) {
+            assertThat(permisosConcedidos(tabla)).as(tabla).containsExactlyInAnyOrder("SELECT", "INSERT", "DELETE");
+        }
+    }
+
+    private UUID insertarMeta(UUID usuario, String objetivo, String estado) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO metas (id, usuario_ref, nombre, objetivo, fecha_objetivo, estado)
+                VALUES (?, ?, 'Viaje', ?, ?, ?)
+                """, id, usuario, new BigDecimal(objetivo), LocalDate.of(2027, 1, 1), estado);
+        return id;
+    }
+
+    private void insertarAporte(UUID usuario, UUID meta, String tipo, String importe) {
+        jdbc.update("""
+                INSERT INTO aportes_meta (id, meta_id, usuario_ref, tipo, importe, fecha)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), meta, usuario, tipo, new BigDecimal(importe), LocalDate.of(2026, 12, 1));
+    }
+
+    private void insertarClave(String ambito, String clave) {
+        jdbc.update("""
+                INSERT INTO idempotencia (ambito, clave, usuario_ref, hash_solicitud, codigo_respuesta)
+                VALUES (?, ?, ?, ?, 201)
+                """, ambito, clave, UUID.randomUUID(), "a".repeat(64));
+    }
+
     private UUID insertarComercio(UUID usuario, String nombre, UUID categoria) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO comercios (id, usuario_ref, nombre, categoria_id) VALUES (?, ?, ?, ?)",
