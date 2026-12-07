@@ -1,5 +1,4 @@
 package com.smartkash.finanzas.sugerencias.dominio;
-
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
