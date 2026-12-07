@@ -3,6 +3,7 @@ package com.smartkash.finanzas.presupuestos.adaptadores.configuracion;
 import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
 import com.smartkash.finanzas.presupuestos.aplicacion.CambiarLimite;
 import com.smartkash.finanzas.presupuestos.aplicacion.ConsultarPresupuestos;
+import com.smartkash.finanzas.presupuestos.aplicacion.CopiarPresupuestos;
 import com.smartkash.finanzas.presupuestos.aplicacion.CrearPresupuesto;
 import com.smartkash.finanzas.presupuestos.aplicacion.EliminarPresupuesto;
 import com.smartkash.finanzas.presupuestos.puertos.RepositorioPresupuestos;
@@ -35,5 +36,10 @@ class ConfiguracionDePresupuestos {
     @Bean
     EliminarPresupuesto eliminarPresupuesto(RepositorioPresupuestos presupuestos) {
         return new EliminarPresupuesto(presupuestos);
+    }
+
+    @Bean
+    CopiarPresupuestos copiarPresupuestos(RepositorioPresupuestos presupuestos) {
+        return new CopiarPresupuestos(presupuestos);
     }
 }

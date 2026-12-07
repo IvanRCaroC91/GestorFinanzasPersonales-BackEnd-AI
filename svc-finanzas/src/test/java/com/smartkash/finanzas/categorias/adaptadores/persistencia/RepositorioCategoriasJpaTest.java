@@ -16,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -164,6 +165,51 @@ class RepositorioCategoriasJpaTest extends PruebaConContenedores {
         assertThatThrownBy(() -> repositorio.actualizar(intruso, ajena.renombrar("Robada")))
                 .isInstanceOf(CategoriaNoEncontrada.class);
         assertThat(repositorio.buscar(dueno, ajena.id())).contains(ajena);
+    }
+
+    // ---------- Eliminación ----------
+
+    @Test
+    void en_uso_detecta_movimientos_comercios_y_presupuestos_solo_del_dueno() {
+        UUID usuario = UUID.randomUUID();
+        Categoria libre = repositorio.guardar(usuario, categoria(TipoDeCategoria.GASTO, "Libre"));
+        Categoria presupuestada = repositorio.guardar(usuario, categoria(TipoDeCategoria.GASTO, "Presupuestada"));
+        presupuestar(usuario, presupuestada.id());
+
+        assertThat(repositorio.enUso(usuario, libre.id())).isFalse();
+        assertThat(repositorio.enUso(usuario, presupuestada.id())).isTrue();
+    }
+
+    @Test
+    void eliminar_borra_la_propia_y_devuelve_si_existia() {
+        UUID usuario = UUID.randomUUID();
+        Categoria propia = repositorio.guardar(usuario, categoria(TipoDeCategoria.GASTO, "Viajes"));
+
+        assertThat(repositorio.eliminar(UUID.randomUUID(), propia.id())).isFalse();
+        assertThat(repositorio.eliminar(usuario, propia.id())).isTrue();
+        assertThat(repositorio.eliminar(usuario, propia.id())).isFalse();
+        assertThat(repositorio.buscar(usuario, propia.id())).isEmpty();
+    }
+
+    /**
+     * Si alguien empieza a usar la categoría entre la comprobación y el borrado, la clave foránea
+     * lo impide y el error se traduce al mismo conflicto de categoría en uso.
+     */
+    @Test
+    void eliminar_una_categoria_que_la_base_ve_en_uso_se_traduce_a_conflicto() {
+        UUID usuario = UUID.randomUUID();
+        Categoria usada = repositorio.guardar(usuario, categoria(TipoDeCategoria.GASTO, "Usada"));
+        presupuestar(usuario, usada.id());
+
+        assertThatThrownBy(() -> repositorio.eliminar(usuario, usada.id()))
+                .isInstanceOfSatisfying(ConflictoDeCategoria.class,
+                        e -> assertThat(e.motivo()).isEqualTo(ConflictoDeCategoria.Motivo.CATEGORIA_EN_USO));
+        assertThat(repositorio.buscar(usuario, usada.id())).isPresent();
+    }
+
+    private void presupuestar(UUID usuario, UUID categoria) {
+        jdbc.update("INSERT INTO presupuestos (id, usuario_ref, categoria_id, mes, limite) VALUES (?, ?, ?, ?, 100)",
+                UUID.randomUUID(), usuario, categoria, LocalDate.of(2026, 12, 1));
     }
 
     private static Categoria categoria(TipoDeCategoria tipo, String nombre) {

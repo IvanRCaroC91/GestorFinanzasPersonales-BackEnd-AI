@@ -43,6 +43,28 @@ interface CategoriasSpringData extends Repository<CategoriaEntidad, UUID> {
             nativeQuery = true)
     int marcarComoSembrado(@Param("usuario") UUID usuario);
 
+    /**
+     * Indica si alguna fila del dueño hace referencia a la categoría. Son las mismas tablas que
+     * tienen clave foránea hacia {@code categorias}.
+     */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM movimientos WHERE usuario_ref = :usuario AND categoria_id = :categoria)
+                OR EXISTS (SELECT 1 FROM lineas_movimiento WHERE usuario_ref = :usuario AND categoria_id = :categoria)
+                OR EXISTS (SELECT 1 FROM comercios WHERE usuario_ref = :usuario AND categoria_id = :categoria)
+                OR EXISTS (SELECT 1 FROM presupuestos WHERE usuario_ref = :usuario AND categoria_id = :categoria)
+            """, nativeQuery = true)
+    boolean estaEnUso(@Param("usuario") UUID usuario, @Param("categoria") UUID categoria);
+
+    /**
+     * Borra la categoría del dueño con una sentencia SQL directa, para que una clave foránea
+     * violada falle aquí mismo y no al confirmar la transacción.
+     *
+     * @return número de filas eliminadas
+     */
+    @Modifying
+    @Query(value = "DELETE FROM categorias WHERE id = :id AND usuario_ref = :usuario", nativeQuery = true)
+    int eliminar(@Param("id") UUID id, @Param("usuario") UUID usuario);
+
     /** Guarda varias filas dentro de la transacción en curso. */
     List<CategoriaEntidad> saveAll(Iterable<CategoriaEntidad> filas);
 

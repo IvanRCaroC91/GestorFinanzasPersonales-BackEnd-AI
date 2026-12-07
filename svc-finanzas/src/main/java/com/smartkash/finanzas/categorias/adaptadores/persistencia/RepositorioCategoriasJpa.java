@@ -107,6 +107,30 @@ class RepositorioCategoriasJpa implements RepositorioCategorias {
         }
     }
 
+    /** Indica si algún movimiento, línea, comercio o presupuesto del usuario usa la categoría. */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean enUso(UUID usuarioId, UUID categoriaId) {
+        return categorias.estaEnUso(usuarioId, categoriaId);
+    }
+
+    /**
+     * Elimina la categoría del usuario. Las tablas que la usan tienen clave foránea hacia ella:
+     * si alguien empezó a usarla justo después de comprobarlo, la base rechaza el borrado y se
+     * responde con el mismo conflicto de categoría en uso.
+     *
+     * @throws ConflictoDeCategoria si la base de datos la ve en uso
+     */
+    @Override
+    @Transactional
+    public boolean eliminar(UUID usuarioId, UUID categoriaId) {
+        try {
+            return categorias.eliminar(categoriaId, usuarioId) == 1;
+        } catch (DataIntegrityViolationException error) {
+            throw ConflictoDeCategoria.enUso(error);
+        }
+    }
+
     /** Traduce la violación del índice de nombres; cualquier otra se devuelve sin cambios. */
     private static RuntimeException traducir(DataIntegrityViolationException error) {
         String causa = String.valueOf(error.getMostSpecificCause().getMessage());

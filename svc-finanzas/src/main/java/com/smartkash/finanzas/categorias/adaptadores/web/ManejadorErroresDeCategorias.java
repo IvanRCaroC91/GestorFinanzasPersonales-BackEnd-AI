@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Traduce las excepciones del dominio de categorías a respuestas RFC 9457.
- * Conflictos de nombre o versión responden 409; una categoría ajena o inexistente, 404.
+ * Conflictos de nombre, de versión o de categoría en uso responden 409; una categoría ajena o
+ * inexistente, 404.
  */
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
