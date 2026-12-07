@@ -89,7 +89,8 @@ class MovimientosControllerTest extends PruebaConContenedores {
         assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
         JsonNode movimiento = cuerpo(resultado);
         assertThat(campos(movimiento)).containsExactlyInAnyOrder("id", "tipo", "importe", "fecha", "categoriaId",
-                "descripcion", "comercioId", "comercio", "lineas", "notas", "estado", "origen", "creadoEn", "version");
+                "descripcion", "comercioId", "comercio", "lineas", "notas", "estado", "motivoAnulacion", "origen",
+                "creadoEn", "version");
         String id = movimiento.get("id").asString();
         assertThat(resultado.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo(RUTA + "/" + id);
         assertThat(movimiento.get("tipo").asString()).isEqualTo("INGRESO");

@@ -2,12 +2,17 @@ package com.smartkash.finanzas.movimientos.adaptadores.persistencia;
 
 import com.smartkash.finanzas.EnParalelo;
 import com.smartkash.finanzas.PruebaConContenedores;
+import com.smartkash.finanzas.movimientos.aplicacion.CambiosDeMovimiento;
+import com.smartkash.finanzas.movimientos.aplicacion.EditarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.NuevaLinea;
 import com.smartkash.finanzas.movimientos.aplicacion.NuevoGasto;
 import com.smartkash.finanzas.movimientos.aplicacion.RegistrarMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.Comercio;
+import com.smartkash.finanzas.movimientos.dominio.ConflictoDeMovimiento;
+import com.smartkash.finanzas.movimientos.dominio.EstadoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.LineaDeGasto;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
+import com.smartkash.finanzas.movimientos.dominio.MovimientoNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.FiltroDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.PaginaDeMovimientos;
@@ -16,6 +21,7 @@ import com.smartkash.finanzas.movimientos.puertos.RepositorioMovimientos;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
@@ -25,6 +31,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Pruebas del adaptador JPA de movimientos contra PostgreSQL real: gasto con sus líneas,
@@ -47,6 +54,9 @@ class RepositorioMovimientosJpaTest extends PruebaConContenedores {
 
     @Autowired
     private RegistrarMovimiento registrar;
+
+    @Autowired
+    private EditarMovimiento editar;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -180,6 +190,83 @@ class RepositorioMovimientosJpaTest extends PruebaConContenedores {
                 .contenido()).isEmpty();
         assertThat(repositorio.eliminar(intruso, ajeno.id())).isFalse();
         assertThat(repositorio.buscar(dueno, ajeno.id())).isPresent();
+    }
+
+    // ---------- Actualizar ----------
+
+    @Test
+    void actualizar_cambia_la_cabecera_sustituye_las_lineas_y_sube_la_version() {
+        UUID usuario = UUID.randomUUID();
+        Movimiento gasto = gasto(usuario, DIA_1);
+        UUID aseo = categoria(usuario, "GASTO");
+        Comercio d1 = comercios.guardar(usuario, new Comercio(UUID.randomUUID(), "D1", aseo, 0L));
+        Movimiento cambiado = gasto.conDatosDeGasto(DIA_2, d1, "Compra corregida", "Nota", List.of(
+                linea(1, "Jabón", "1", "30", aseo), linea(2, "Crema", "2", "15.50", aseo)));
+
+        Movimiento guardado = repositorio.actualizar(usuario, cambiado);
+
+        assertThat(guardado.version()).isEqualTo(1L);
+        assertThat(guardado.importe()).isEqualTo(new BigDecimal("45.50"));
+        assertThat(guardado.comercio()).isEqualTo("D1");
+        assertThat(repositorio.buscar(usuario, gasto.id())).contains(guardado);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lineas_movimiento WHERE movimiento_id = ?",
+                Integer.class, gasto.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT actualizado_en > creado_en FROM movimientos WHERE id = ?",
+                Boolean.class, gasto.id())).isTrue();
+    }
+
+    @Test
+    void anular_guarda_el_estado_y_el_motivo_y_conserva_las_lineas() {
+        UUID usuario = UUID.randomUUID();
+        Movimiento gasto = gasto(usuario, DIA_1);
+
+        Movimiento anulado = repositorio.actualizar(usuario, gasto.anulado("Duplicado"));
+
+        assertThat(anulado.estado()).isEqualTo(EstadoDeMovimiento.ANULADO);
+        assertThat(anulado.motivoAnulacion()).isEqualTo("Duplicado");
+        assertThat(anulado.lineas()).isEqualTo(gasto.lineas());
+        assertThat(repositorio.buscar(usuario, gasto.id())).contains(anulado);
+        assertThat(jdbc.queryForObject("SELECT motivo_anulacion FROM movimientos WHERE id = ?",
+                String.class, gasto.id())).isEqualTo("Duplicado");
+    }
+
+    @Test
+    void una_version_desactualizada_se_traduce_a_conflicto() {
+        UUID usuario = UUID.randomUUID();
+        Movimiento leido = ingreso(usuario, DIA_1);
+        repositorio.actualizar(usuario, leido.anulado("Primero"));
+
+        assertThatThrownBy(() -> repositorio.actualizar(usuario, leido.anulado("Segundo")))
+                .isInstanceOfSatisfying(ConflictoDeMovimiento.class, conflicto -> {
+                    assertThat(conflicto.motivo()).isEqualTo(ConflictoDeMovimiento.Motivo.VERSION_DESACTUALIZADA);
+                    assertThat(conflicto.getCause()).isInstanceOf(OptimisticLockingFailureException.class);
+                });
+        assertThat(repositorio.buscar(usuario, leido.id()).orElseThrow().motivoAnulacion()).isEqualTo("Primero");
+    }
+
+    @Test
+    void un_movimiento_ajeno_no_se_actualiza() {
+        UUID dueno = UUID.randomUUID();
+        Movimiento ajeno = ingreso(dueno, DIA_1);
+
+        assertThatThrownBy(() -> repositorio.actualizar(UUID.randomUUID(), ajeno.anulado("Intruso")))
+                .isInstanceOf(MovimientoNoEncontrado.class);
+        assertThat(repositorio.buscar(dueno, ajeno.id())).contains(ajeno);
+    }
+
+    @Test
+    void ediciones_simultaneas_con_la_misma_version_dejan_pasar_solo_una() {
+        UUID usuario = UUID.randomUUID();
+        Movimiento ingreso = ingreso(usuario, DIA_1);
+
+        EnParalelo.Resultado resultado = EnParalelo.ejecutar(HILOS, () -> editar.editar(usuario, ingreso.id(),
+                new CambiosDeMovimiento(new BigDecimal("200"), null, null, null, null, null, null, 0L)));
+
+        assertThat(resultado.exitos()).isEqualTo(1);
+        assertThat(resultado.errores()).hasSize(HILOS - 1).allSatisfy(error ->
+                assertThat(error).isInstanceOfSatisfying(ConflictoDeMovimiento.class, conflicto ->
+                        assertThat(conflicto.motivo()).isEqualTo(ConflictoDeMovimiento.Motivo.VERSION_DESACTUALIZADA)));
+        assertThat(repositorio.buscar(usuario, ingreso.id()).orElseThrow().version()).isEqualTo(1L);
     }
 
     // ---------- Comercio creado a la vez ----------

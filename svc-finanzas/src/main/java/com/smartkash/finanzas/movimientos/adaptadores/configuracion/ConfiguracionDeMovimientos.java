@@ -1,11 +1,13 @@
 package com.smartkash.finanzas.movimientos.adaptadores.configuracion;
 
 import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
+import com.smartkash.finanzas.movimientos.aplicacion.AnularMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.BuscarMovimientos;
 import com.smartkash.finanzas.movimientos.aplicacion.CambiarCategoriaDeComercio;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComercios;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarComerciosDelMes;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarMovimiento;
+import com.smartkash.finanzas.movimientos.aplicacion.EditarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.EliminarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.RegistrarMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioComercios;
@@ -37,6 +39,17 @@ class ConfiguracionDeMovimientos {
     @Bean
     BuscarMovimientos buscarMovimientos(RepositorioMovimientos movimientos) {
         return new BuscarMovimientos(movimientos);
+    }
+
+    @Bean
+    EditarMovimiento editarMovimiento(RepositorioMovimientos movimientos, RepositorioComercios comercios,
+                                      RepositorioCategorias categorias) {
+        return new EditarMovimiento(movimientos, comercios, categorias, Clock.systemUTC());
+    }
+
+    @Bean
+    AnularMovimiento anularMovimiento(RepositorioMovimientos movimientos) {
+        return new AnularMovimiento(movimientos);
     }
 
     @Bean

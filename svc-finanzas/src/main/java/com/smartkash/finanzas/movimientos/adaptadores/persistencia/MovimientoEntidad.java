@@ -14,9 +14,6 @@ import java.util.UUID;
 /**
  * Entidad JPA de la cabecera de un movimiento. Las líneas del gasto están en
  * {@link LineaMovimientoEntidad} y se enlazan por {@code movimiento_id}.
- *
- * <p>No se mapean {@code motivo_anulacion} ni {@code actualizado_en}: el MVP no anula ni
- * edita movimientos todavía, y la base de datos les da su valor por defecto.</p>
  */
 @Entity
 @Table(name = "movimientos")
@@ -57,12 +54,20 @@ class MovimientoEntidad {
     @Column(name = "estado")
     private String estado;
 
+    /** Motivo de la anulación; {@code null} si el movimiento no está anulado. */
+    @Column(name = "motivo_anulacion")
+    private String motivoAnulacion;
+
     /** Nombre del valor de {@code OrigenDeMovimiento}. */
     @Column(name = "origen")
     private String origen;
 
     @Column(name = "creado_en")
     private Instant creadoEn;
+
+    /** Instante del último cambio; en una fila nueva coincide con el de registro. */
+    @Column(name = "actualizado_en")
+    private Instant actualizadoEn;
 
     /** Control de concurrencia optimista; es {@code null} en filas nuevas. */
     @Version
@@ -73,10 +78,15 @@ class MovimientoEntidad {
     protected MovimientoEntidad() {
     }
 
-    /** Crea una fila nueva con todos sus valores; la versión la asigna Hibernate. */
+    /**
+     * Crea la fila con todos sus valores. Con {@code version} nula es una fila nueva y Hibernate
+     * le asigna la versión; con versión, es el cambio de una fila existente y Hibernate comprueba
+     * que siga teniendo esa versión al guardarla.
+     */
     MovimientoEntidad(UUID id, UUID usuarioRef, String tipo, UUID categoriaId, UUID comercioId,
                       BigDecimal importe, LocalDate fecha, String descripcion, String notas,
-                      String estado, String origen, Instant creadoEn) {
+                      String estado, String motivoAnulacion, String origen, Instant creadoEn,
+                      Instant actualizadoEn, Long version) {
         this.id = id;
         this.usuarioRef = usuarioRef;
         this.tipo = tipo;
@@ -87,8 +97,11 @@ class MovimientoEntidad {
         this.descripcion = descripcion;
         this.notas = notas;
         this.estado = estado;
+        this.motivoAnulacion = motivoAnulacion;
         this.origen = origen;
         this.creadoEn = creadoEn;
+        this.actualizadoEn = actualizadoEn;
+        this.version = version;
     }
 
     UUID id() {
@@ -125,6 +138,10 @@ class MovimientoEntidad {
 
     String estado() {
         return estado;
+    }
+
+    String motivoAnulacion() {
+        return motivoAnulacion;
     }
 
     String origen() {

@@ -117,7 +117,7 @@ class MovimientoTest {
     @Test
     void un_gasto_no_puede_tener_un_importe_distinto_de_la_suma_de_sus_lineas() {
         assertThatThrownBy(() -> new Movimiento(UUID.randomUUID(), TipoDeMovimiento.GASTO, new BigDecimal("99"),
-                FECHA, null, UUID.randomUUID(), "Éxito", "Compra", null, EstadoDeMovimiento.EFECTIVO,
+                FECHA, null, UUID.randomUUID(), "Éxito", "Compra", null, EstadoDeMovimiento.EFECTIVO, null,
                 OrigenDeMovimiento.MANUAL, List.of(linea(1, "Arroz", "1", "10", MERCADO)), AHORA, 0L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El importe del gasto debe ser la suma de sus líneas");
@@ -126,7 +126,111 @@ class MovimientoTest {
     @Test
     void un_ingreso_no_puede_llevar_comercio_ni_lineas() {
         assertThatThrownBy(() -> new Movimiento(UUID.randomUUID(), TipoDeMovimiento.INGRESO, new BigDecimal("10"),
-                FECHA, UUID.randomUUID(), UUID.randomUUID(), "Éxito", "Salario", null, EstadoDeMovimiento.EFECTIVO,
+                FECHA, UUID.randomUUID(), UUID.randomUUID(), "Éxito", "Salario", null, EstadoDeMovimiento.EFECTIVO, null,
+                OrigenDeMovimiento.MANUAL, List.of(), AHORA, 0L))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---------- Edición y anulación ----------
+
+    @Test
+    void editar_un_ingreso_conserva_identidad_registro_y_version() {
+        Movimiento ingreso = Movimiento.ingreso(UUID.randomUUID(), new BigDecimal("50000"), FECHA, MERCADO,
+                "Venta", "Nota", AHORA);
+        UUID bonos = UUID.randomUUID();
+
+        Movimiento editado = ingreso.conDatosDeIngreso(new BigDecimal("45000"), FECHA.minusDays(1), bonos,
+                " Venta corregida ", null);
+
+        assertThat(editado.id()).isEqualTo(ingreso.id());
+        assertThat(editado.importe()).isEqualTo(new BigDecimal("45000.00"));
+        assertThat(editado.fecha()).isEqualTo(FECHA.minusDays(1));
+        assertThat(editado.categoriaId()).isEqualTo(bonos);
+        assertThat(editado.descripcion()).isEqualTo("Venta corregida");
+        assertThat(editado.notas()).isNull();
+        assertThat(editado.creadoEn()).isEqualTo(AHORA);
+        assertThat(editado.version()).isEqualTo(ingreso.version());
+        assertThat(editado.estado()).isEqualTo(EstadoDeMovimiento.EFECTIVO);
+    }
+
+    @Test
+    void editar_un_gasto_recalcula_el_importe_con_las_lineas_nuevas() {
+        Comercio exito = new Comercio(UUID.randomUUID(), "Éxito", MERCADO, 0L);
+        Comercio d1 = new Comercio(UUID.randomUUID(), "D1", MERCADO, 0L);
+        Movimiento gasto = Movimiento.gasto(UUID.randomUUID(), FECHA, exito, null, null,
+                List.of(linea(1, "Arroz", "1", "50000", MERCADO)), AHORA);
+
+        Movimiento editado = gasto.conDatosDeGasto(FECHA, d1, "Compra", "Con descuento", List.of(
+                linea(1, "Arroz", "1", "40000", MERCADO),
+                linea(2, "Jabón", "1", "5000", ASEO)));
+
+        assertThat(editado.importe()).isEqualTo(new BigDecimal("45000.00"));
+        assertThat(editado.comercioId()).isEqualTo(d1.id());
+        assertThat(editado.comercio()).isEqualTo("D1");
+        assertThat(editado.descripcion()).isEqualTo("Compra");
+        assertThat(editado.notas()).isEqualTo("Con descuento");
+        assertThat(editado.lineas()).hasSize(2);
+        assertThat(editado.creadoEn()).isEqualTo(AHORA);
+    }
+
+    @Test
+    void no_se_editan_los_datos_de_otro_tipo() {
+        Comercio exito = new Comercio(UUID.randomUUID(), "Éxito", MERCADO, 0L);
+        Movimiento ingreso = Movimiento.ingreso(UUID.randomUUID(), BigDecimal.TEN, FECHA, MERCADO, "Venta", null, AHORA);
+        Movimiento gasto = Movimiento.gasto(UUID.randomUUID(), FECHA, exito, null, null,
+                List.of(linea(1, "Arroz", "1", "10", MERCADO)), AHORA);
+
+        assertThatThrownBy(() -> ingreso.conDatosDeGasto(FECHA, exito, null, null,
+                List.of(linea(1, "Arroz", "1", "10", MERCADO))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> gasto.conDatosDeIngreso(BigDecimal.TEN, FECHA, MERCADO, "Venta", null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void anular_guarda_el_motivo_y_cambia_el_estado() {
+        Movimiento ingreso = Movimiento.ingreso(UUID.randomUUID(), BigDecimal.TEN, FECHA, MERCADO, "Venta", null, AHORA);
+
+        Movimiento anulado = ingreso.anulado("  Registrado dos veces ");
+
+        assertThat(anulado.estado()).isEqualTo(EstadoDeMovimiento.ANULADO);
+        assertThat(anulado.motivoAnulacion()).isEqualTo("Registrado dos veces");
+        assertThat(anulado.importe()).isEqualTo(ingreso.importe());
+        assertThat(ingreso.motivoAnulacion()).isNull();
+    }
+
+    @Test
+    void el_motivo_de_anulacion_es_obligatorio_y_admite_hasta_200_caracteres() {
+        Movimiento ingreso = Movimiento.ingreso(UUID.randomUUID(), BigDecimal.TEN, FECHA, MERCADO, "Venta", null, AHORA);
+
+        assertThatThrownBy(() -> ingreso.anulado("  ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ingreso.anulado(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> ingreso.anulado("m".repeat(201))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(ingreso.anulado("m".repeat(200)).motivoAnulacion()).hasSize(200);
+    }
+
+    @Test
+    void un_movimiento_anulado_no_se_anula_otra_vez_ni_se_edita() {
+        Movimiento anulado = Movimiento.ingreso(UUID.randomUUID(), BigDecimal.TEN, FECHA, MERCADO, "Venta", null, AHORA)
+                .anulado("Error");
+
+        assertThatThrownBy(() -> anulado.anulado("Otra vez"))
+                .isInstanceOfSatisfying(ConflictoDeMovimiento.class,
+                        error -> assertThat(error.motivo()).isEqualTo(ConflictoDeMovimiento.Motivo.YA_ANULADO));
+        assertThatThrownBy(() -> anulado.conDatosDeIngreso(BigDecimal.ONE, FECHA, MERCADO, "Venta", null))
+                .isInstanceOfSatisfying(ConflictoDeMovimiento.class,
+                        error -> assertThat(error.motivo()).isEqualTo(ConflictoDeMovimiento.Motivo.MOVIMIENTO_ANULADO));
+    }
+
+    @Test
+    void el_motivo_va_solo_en_los_anulados() {
+        UUID categoria = UUID.randomUUID();
+        assertThatThrownBy(() -> new Movimiento(UUID.randomUUID(), TipoDeMovimiento.INGRESO, BigDecimal.TEN, FECHA,
+                categoria, null, null, "Venta", null, EstadoDeMovimiento.EFECTIVO, "Motivo",
+                OrigenDeMovimiento.MANUAL, List.of(), AHORA, 0L))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Movimiento(UUID.randomUUID(), TipoDeMovimiento.INGRESO, BigDecimal.TEN, FECHA,
+                categoria, null, null, "Venta", null, EstadoDeMovimiento.ANULADO, null,
                 OrigenDeMovimiento.MANUAL, List.of(), AHORA, 0L))
                 .isInstanceOf(IllegalArgumentException.class);
     }

@@ -6,8 +6,10 @@ import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
 import com.smartkash.finanzas.movimientos.dominio.Comercio;
 import com.smartkash.finanzas.movimientos.dominio.ComercioNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.ConflictoDeComercio;
+import com.smartkash.finanzas.movimientos.dominio.ConflictoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.EstadoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
+import com.smartkash.finanzas.movimientos.dominio.MovimientoNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.FiltroDeMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.PaginaDeMovimientos;
@@ -180,6 +182,20 @@ final class EnMemoria {
             int desde = Math.min(pagina * tamano, propios.size());
             int hasta = Math.min(desde + tamano, propios.size());
             return new PaginaDeMovimientos(propios.subList(desde, hasta), pagina, tamano, propios.size());
+        }
+
+        @Override
+        public Movimiento actualizar(UUID usuarioId, Movimiento movimiento) {
+            Movimiento actual = buscar(usuarioId, movimiento.id()).orElseThrow(MovimientoNoEncontrado::new);
+            if (actual.version() != movimiento.version()) {
+                throw ConflictoDeMovimiento.versionDesactualizada();
+            }
+            Movimiento guardado = new Movimiento(movimiento.id(), movimiento.tipo(), movimiento.importe(),
+                    movimiento.fecha(), movimiento.categoriaId(), movimiento.comercioId(), movimiento.comercio(),
+                    movimiento.descripcion(), movimiento.notas(), movimiento.estado(), movimiento.motivoAnulacion(),
+                    movimiento.origen(), movimiento.lineas(), movimiento.creadoEn(), movimiento.version() + 1);
+            filas.put(guardado.id(), guardado);
+            return guardado;
         }
 
         @Override

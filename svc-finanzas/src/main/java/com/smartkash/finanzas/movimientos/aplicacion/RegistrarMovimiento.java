@@ -5,20 +5,15 @@ import com.smartkash.finanzas.categorias.dominio.TipoDeCategoria;
 import com.smartkash.finanzas.categorias.puertos.RepositorioCategorias;
 import com.smartkash.finanzas.movimientos.dominio.Comercio;
 import com.smartkash.finanzas.movimientos.dominio.ConflictoDeComercio;
-import com.smartkash.finanzas.movimientos.dominio.LineaDeGasto;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
 import com.smartkash.finanzas.movimientos.dominio.ReglaDeMovimientoIncumplida;
 import com.smartkash.finanzas.movimientos.dominio.ReglaDeMovimientoIncumplida.Motivo;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioComercios;
 import com.smartkash.finanzas.movimientos.puertos.RepositorioMovimientos;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -32,8 +27,6 @@ import java.util.UUID;
  * Cambiar la categoría de una línea no cambia la del comercio.</p>
  */
 public class RegistrarMovimiento {
-
-    private static final int ANIOS_HACIA_ATRAS = 10;
 
     private final RepositorioMovimientos movimientos;
     private final RepositorioComercios comercios;
@@ -55,7 +48,7 @@ public class RegistrarMovimiento {
     public Movimiento registrarIngreso(UUID usuarioId, NuevoIngreso ingreso) {
         Objects.requireNonNull(usuarioId, "El usuario es obligatorio");
         Objects.requireNonNull(ingreso, "El ingreso es obligatorio");
-        validarFecha(ingreso.fecha());
+        ReglasDeMovimientos.validarFecha(reloj, ingreso.fecha());
         Movimiento nuevo = Movimiento.ingreso(UUID.randomUUID(), ingreso.importe(), ingreso.fecha(),
                 ingreso.categoriaId(), ingreso.descripcion(), ingreso.notas(), ahora());
         ReglasDeCategorias.exigir(categorias, usuarioId, ingreso.categoriaId(), TipoDeCategoria.INGRESO);
@@ -76,7 +69,7 @@ public class RegistrarMovimiento {
         Objects.requireNonNull(gasto, "El gasto es obligatorio");
         Objects.requireNonNull(gasto.comercio(), "El comercio es obligatorio");
         Objects.requireNonNull(gasto.lineas(), "Las líneas son obligatorias");
-        validarFecha(gasto.fecha());
+        ReglasDeMovimientos.validarFecha(reloj, gasto.fecha());
 
         Optional<Comercio> existente = comercios.buscarPorNombre(usuarioId, gasto.comercio());
         Comercio comercio = existente.orElseGet(() -> comercioNuevo(gasto));
@@ -90,13 +83,13 @@ public class RegistrarMovimiento {
             }
         }
         Movimiento nuevo = Movimiento.gasto(UUID.randomUUID(), gasto.fecha(), comercio, gasto.descripcion(),
-                gasto.notas(), lineas(gasto, comercio.categoriaId()), ahora());
+                gasto.notas(), ReglasDeMovimientos.lineas(gasto.lineas(), comercio.categoriaId()), ahora());
 
         if (existente.isEmpty()) {
             Comercio creado = crearComercio(usuarioId, comercio);
             if (!creado.equals(comercio)) {
                 nuevo = Movimiento.gasto(nuevo.id(), gasto.fecha(), creado, gasto.descripcion(),
-                        gasto.notas(), lineas(gasto, creado.categoriaId()), nuevo.creadoEn());
+                        gasto.notas(), ReglasDeMovimientos.lineas(gasto.lineas(), creado.categoriaId()), nuevo.creadoEn());
             }
         }
         return movimientos.guardar(usuarioId, nuevo);
@@ -122,32 +115,9 @@ public class RegistrarMovimiento {
         }
     }
 
-    /** Construye las líneas numeradas; la que no trae categoría recibe la del comercio. */
-    private static List<LineaDeGasto> lineas(NuevoGasto gasto, UUID categoriaDelComercio) {
-        List<LineaDeGasto> lineas = new ArrayList<>();
-        for (NuevaLinea linea : gasto.lineas()) {
-            UUID categoria = linea.categoriaId() != null ? linea.categoriaId() : categoriaDelComercio;
-            BigDecimal cantidad = linea.cantidad() != null ? linea.cantidad() : BigDecimal.ONE;
-            lineas.add(new LineaDeGasto(UUID.randomUUID(), lineas.size() + 1, linea.descripcion(),
-                    cantidad, linea.valorTotal(), categoria));
-        }
-        return lineas;
-    }
-
     private void exigirDeGasto(UUID usuarioId, UUID categoriaId, Set<UUID> validadas) {
         if (validadas.add(categoriaId)) {
             ReglasDeCategorias.exigir(categorias, usuarioId, categoriaId, TipoDeCategoria.GASTO);
-        }
-    }
-
-    private void validarFecha(LocalDate fecha) {
-        Objects.requireNonNull(fecha, "La fecha es obligatoria");
-        LocalDate hoy = LocalDate.now(reloj.withZone(Movimiento.ZONA_CONTABLE));
-        if (fecha.isAfter(hoy)) {
-            throw new ReglaDeMovimientoIncumplida(Motivo.FECHA_FUTURA);
-        }
-        if (fecha.isBefore(hoy.minusYears(ANIOS_HACIA_ATRAS))) {
-            throw new ReglaDeMovimientoIncumplida(Motivo.FECHA_DEMASIADO_ANTIGUA);
         }
     }
 
