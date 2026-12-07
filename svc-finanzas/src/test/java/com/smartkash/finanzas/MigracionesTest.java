@@ -450,6 +450,46 @@ class MigracionesTest extends PruebaConContenedores {
         }
     }
 
+    // ---------- Uso de la IA ----------
+
+    /** La migración de la cuota de IA crea su tabla. */
+    @Test
+    void crea_la_tabla_de_uso_de_la_ia() {
+        assertThat(existeTabla("uso_ia")).isTrue();
+    }
+
+    /** Hay un solo contador por usuario y día: así el incremento atómico tiene una fila sobre la que actuar. */
+    @Test
+    void rechaza_dos_contadores_del_mismo_usuario_y_dia() {
+        UUID usuario = UUID.randomUUID();
+        LocalDate dia = LocalDate.of(2026, 12, 7);
+        insertarUsoDeIa(usuario, dia, 1);
+
+        assertThatThrownBy(() -> insertarUsoDeIa(usuario, dia, 2))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("pk_uso_ia");
+        insertarUsoDeIa(usuario, dia.plusDays(1), 1);
+        insertarUsoDeIa(UUID.randomUUID(), dia, 1);
+    }
+
+    /** El contador nunca es negativo. */
+    @Test
+    void rechaza_un_contador_negativo() {
+        assertThatThrownBy(() -> insertarUsoDeIa(UUID.randomUUID(), LocalDate.of(2026, 12, 7), -1))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_uso_ia_contador");
+    }
+
+    /** La aplicación crea e incrementa contadores, pero no los borra. */
+    @Test
+    void la_aplicacion_puede_leer_crear_e_incrementar_el_uso_de_la_ia_pero_no_borrarlo() {
+        assertThat(permisosConcedidos("uso_ia")).containsExactlyInAnyOrder("SELECT", "INSERT", "UPDATE");
+    }
+
+    private void insertarUsoDeIa(UUID usuario, LocalDate dia, int contador) {
+        jdbc.update("INSERT INTO uso_ia (usuario_ref, dia, contador) VALUES (?, ?, ?)", usuario, dia, contador);
+    }
+
     private UUID insertarMeta(UUID usuario, String objetivo, String estado) {
         UUID id = UUID.randomUUID();
         jdbc.update("""

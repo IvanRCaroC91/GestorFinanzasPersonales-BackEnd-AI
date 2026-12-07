@@ -51,3 +51,16 @@ finanzas:
   seguridad:
     jwks-uri: ${FINANZAS_JWKS_URI:}
     emisor: ${FINANZAS_TOKEN_EMISOR:}
+
+# Sugerencia de categoría con IA. Ningún valor es secreto; todos se pueden cambiar por variable de entorno.
+# - proveedor: «simulado» es un proveedor determinista que no sale del servicio.
+# - consentimiento: respuesta fija mientras el servicio de identidad no publique el consentimiento de cada usuario.
+#   «denegado» (por defecto) impide que cualquier dato llegue a la IA; «concedido» solo para pruebas y demostraciones.
+# - sugerencias-diarias: solicitudes al proveedor por usuario y día (0 desactiva la IA).
+# - tiempo-maximo: espera máxima por la respuesta del proveedor; si se supera, no hay sugerencia.
+smartkash:
+  ia:
+    proveedor: ${SMARTKASH_IA_PROVEEDOR:simulado}
+    consentimiento: ${SMARTKASH_IA_CONSENTIMIENTO:denegado}
+    sugerencias-diarias: ${SMARTKASH_IA_SUGERENCIAS_DIARIAS:30}
+    tiempo-maximo: ${SMARTKASH_IA_TIEMPO_MAXIMO:3s}

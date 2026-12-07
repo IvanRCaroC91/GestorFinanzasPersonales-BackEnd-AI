@@ -14,18 +14,16 @@ import java.util.UUID;
  * dependen de este contrato y no de PostgreSQL, por eso se pueden probar con un repositorio
  * falso en memoria.</p>
  *
- * <p>Regla: todas las operaciones reciben el dueño.</p>
+ * <p>Regla: todas las operaciones reciben el dueño. La lectura de la lista la hereda de
+ * {@link LecturaDeCategorias}.</p>
  */
-public interface RepositorioCategorias {
+public interface RepositorioCategorias extends LecturaDeCategorias {
 
     /**
      * Guarda las categorías iniciales solo si la persona nunca las recibió. Debe hacerse en
      * una sola operación, para que dos peticiones simultáneas no las dupliquen.
      */
     void sembrarSiFalta(UUID usuarioId, List<Categoria> iniciales);
-
-    /** Lista todas las categorías de la persona. */
-    List<Categoria> listar(UUID usuarioId);
 
     /** Una categoría de la persona; vacío si no existe o no es suya. */
     Optional<Categoria> buscar(UUID usuarioId, UUID categoriaId);
