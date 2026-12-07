@@ -1,6 +1,7 @@
 package com.smartkash.nucleo.web.errores;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 
 import java.net.URI;
@@ -32,6 +33,8 @@ public final class Problemas {
     private static final URI TIPO_REGLA_NEGOCIO = URI.create("/problemas/regla-negocio");
     private static final URI TIPO_CONFLICTO = URI.create("/problemas/conflicto");
     private static final URI TIPO_NO_ENCONTRADO = URI.create("/problemas/no-encontrado");
+    private static final URI TIPO_IDEMPOTENCIA = URI.create("/problemas/idempotencia");
+    private static final int ESTADO_CONTENIDO_NO_PROCESABLE = 422;
     private static final URI TIPO_NO_AUTENTICADO = URI.create("/problemas/no-autenticado");
     private static final URI TIPO_DEMASIADAS_SOLICITUDES = URI.create("/problemas/demasiadas-solicitudes");
     private static final URI TIPO_INTERNO = URI.create("/problemas/interno");
@@ -111,6 +114,27 @@ public final class Problemas {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detalle);
         problema.setType(TIPO_NO_ENCONTRADO);
         problema.setTitle("Recurso no encontrado");
+        return problema;
+    }
+
+    /**
+     * Crea el error de clave de idempotencia reutilizada, con código HTTP 422.
+     *
+     * <p>Cuándo se usa: cuando una solicitud trae una cabecera {@code Idempotency-Key} que ya se
+     * usó en la misma operación con un contenido distinto. Un reintento legítimo repite el mismo
+     * contenido; uno distinto con la misma clave es un error del cliente, y procesarlo podría
+     * duplicar o confundir operaciones.</p>
+     *
+     * @param detalle explicación para la persona
+     * @param codigo  identificador del error, en mayúsculas y con guiones bajos
+     * @return el error listo para devolverse
+     */
+    public static ProblemDetail idempotenciaReutilizada(String detalle, String codigo) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                HttpStatusCode.valueOf(ESTADO_CONTENIDO_NO_PROCESABLE), detalle);
+        problema.setType(TIPO_IDEMPOTENCIA);
+        problema.setTitle("Clave de idempotencia reutilizada");
+        problema.setProperty(CODIGO, codigo);
         return problema;
     }
 

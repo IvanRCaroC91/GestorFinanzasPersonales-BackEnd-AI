@@ -43,10 +43,12 @@ class ArquitecturaTest {
     private static final String PAQUETE_PRESUPUESTOS = "com.smartkash.finanzas.presupuestos..";
     private static final String PAQUETE_MOVIMIENTOS = "com.smartkash.finanzas.movimientos..";
     private static final String PAQUETE_INFORMES = "com.smartkash.finanzas.informes..";
+    private static final String PAQUETE_METAS = "com.smartkash.finanzas.metas..";
 
     /** Todas las funcionalidades del servicio. */
     private static final String[] FUNCIONALIDADES = {
-            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES};
+            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES,
+            PAQUETE_METAS};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -253,6 +255,22 @@ class ArquitecturaTest {
             noClasses().that().resideInAnyPackage(
                             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_INFORMES);
+
+    /** Las metas de ahorro son independientes: no usan clases de ninguna otra funcionalidad. */
+    @ArchTest
+    static final ArchRule metas_no_depende_de_otras_funcionalidades =
+            noClasses().that().resideInAPackage(PAQUETE_METAS)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_INFORMES);
+
+    /** Ninguna otra funcionalidad usa clases de las metas de ahorro. */
+    @ArchTest
+    static final ArchRule ninguna_funcionalidad_depende_de_las_metas =
+            noClasses().that().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_INFORMES)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_METAS);
 
     /** Las cuentas no dependen de las demás funcionalidades. */
     @ArchTest
