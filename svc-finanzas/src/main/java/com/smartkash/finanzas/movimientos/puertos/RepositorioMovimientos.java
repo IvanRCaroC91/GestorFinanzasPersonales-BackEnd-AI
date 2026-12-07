@@ -16,6 +16,17 @@ public interface RepositorioMovimientos {
     /** Guarda un movimiento nuevo junto con sus líneas, en una sola operación. */
     Movimiento guardar(UUID usuarioId, Movimiento movimiento);
 
+    /**
+     * Guarda los cambios de un movimiento existente con control de versión: la versión del
+     * movimiento recibido debe ser la que tiene guardada. Si las líneas cambiaron, sustituye
+     * todas las anteriores.
+     *
+     * @return el movimiento guardado, con la versión incrementada
+     * @throws com.smartkash.finanzas.movimientos.dominio.MovimientoNoEncontrado si no existe o es de otro usuario
+     * @throws com.smartkash.finanzas.movimientos.dominio.ConflictoDeMovimiento  si la versión está desactualizada
+     */
+    Movimiento actualizar(UUID usuarioId, Movimiento movimiento);
+
     /** Busca un movimiento del usuario; vacío si no existe o es de otro. */
     Optional<Movimiento> buscar(UUID usuarioId, UUID movimientoId);
 

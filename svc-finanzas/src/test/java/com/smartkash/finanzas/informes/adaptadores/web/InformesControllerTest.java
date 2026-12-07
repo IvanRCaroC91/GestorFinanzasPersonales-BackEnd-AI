@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
@@ -190,6 +191,41 @@ class InformesControllerTest extends PruebaConContenedores {
         assertThat(decimal(deTransporte, "porcentaje")).isEqualTo("0.00");
         assertThat(deTransporte.get("estado").asString()).isEqualTo("OK");
         assertThat(decimal(ejecucion, "gastoNoPresupuestado")).isEqualTo("500000.00");
+    }
+
+    // ---------- Edición y anulación ----------
+
+    @Test
+    void anular_un_gasto_lo_saca_de_la_ejecucion_la_distribucion_y_el_detalle() throws Exception {
+        MvcResult anulacion = mvc.perform(post("/api/v1/movimientos/" + compraD1 + "/anulacion").with(tokenDe(ana))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"motivo\": \"Duplicado\"}")).andReturn();
+        assertThat(anulacion.getResponse().getStatus()).isEqualTo(200);
+
+        JsonNode deMercado = cuerpo(consultar(EJECUCION, ana, MES)).get("categorias").get(0);
+        assertThat(deMercado.get("categoriaId").asString()).isEqualTo(mercado.toString());
+        assertThat(decimal(deMercado, "ejecutado")).isEqualTo("600000.00");
+        assertThat(decimal(deMercado, "porcentaje")).isEqualTo("75.00");
+        assertThat(deMercado.get("estado").asString()).isEqualTo("OK");
+
+        JsonNode enDistribucion = cuerpo(consultar(DISTRIBUCION, ana, MES)).get(0);
+        assertThat(decimal(enDistribucion, "total")).isEqualTo("600000.00");
+        assertThat(enDistribucion.get("numeroMovimientos").asInt()).isEqualTo(1);
+
+        JsonNode detalle = cuerpo(consultar(DETALLE.formatted(mercado), ana, MES));
+        assertThat(ids(detalle.get("lineas"), "movimientoId")).containsExactly(compraExito);
+    }
+
+    @Test
+    void editar_una_linea_cambia_los_totales_del_mes() throws Exception {
+        MvcResult edicion = mvc.perform(patch("/api/v1/movimientos/" + compraD1).with(tokenDe(ana))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"lineas": [{"descripcion": "Leche", "valorTotal": 35000}], "version": 0}
+                        """)).andReturn();
+        assertThat(edicion.getResponse().getStatus()).isEqualTo(200);
+
+        JsonNode ejecucion = cuerpo(consultar(EJECUCION, ana, MES));
+        assertThat(decimal(ejecucion.get("categorias").get(0), "ejecutado")).isEqualTo("635000.00");
+        assertThat(decimal(ejecucion, "totalEjecutadoPresupuestado")).isEqualTo("685000.00");
     }
 
     // ---------- Distribución ----------

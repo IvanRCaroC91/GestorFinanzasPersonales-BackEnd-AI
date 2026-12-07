@@ -1,8 +1,10 @@
 package com.smartkash.finanzas.movimientos.adaptadores.persistencia;
 
+import com.smartkash.finanzas.movimientos.dominio.ConflictoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.EstadoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.LineaDeGasto;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
+import com.smartkash.finanzas.movimientos.dominio.MovimientoNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.OrigenDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.movimientos.puertos.FiltroDeMovimientos;
@@ -11,10 +13,12 @@ import com.smartkash.finanzas.movimientos.puertos.RepositorioMovimientos;
 import com.smartkash.finanzas.movimientos.puertos.TotalDelMes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -54,19 +58,46 @@ class RepositorioMovimientosJpa implements RepositorioMovimientos {
     @Override
     @Transactional
     public Movimiento guardar(UUID usuarioId, Movimiento movimiento) {
-        MovimientoEntidad cabecera = new MovimientoEntidad(movimiento.id(), usuarioId, movimiento.tipo().name(),
-                movimiento.categoriaId(), movimiento.comercioId(), movimiento.importe(), movimiento.fecha(),
-                movimiento.descripcion(), movimiento.notas(), movimiento.estado().name(),
-                movimiento.origen().name(), movimiento.creadoEn().truncatedTo(ChronoUnit.MICROS));
+        Instant registro = movimiento.creadoEn().truncatedTo(ChronoUnit.MICROS);
+        MovimientoEntidad cabecera = aEntidad(usuarioId, movimiento, registro, registro, null);
         entityManager.persist(cabecera);
-        List<LineaMovimientoEntidad> lineas = movimiento.lineas().stream()
-                .map(linea -> new LineaMovimientoEntidad(linea.id(), usuarioId, movimiento.id(),
-                        (short) linea.numero(), linea.descripcion(), linea.cantidad(), linea.valorTotal(),
-                        linea.categoriaId()))
-                .toList();
+        List<LineaMovimientoEntidad> lineas = aEntidades(usuarioId, movimiento);
         lineas.forEach(entityManager::persist);
         entityManager.flush();
         return aDominio(cabecera, lineas, movimiento.comercio());
+    }
+
+    /**
+     * Guarda primero la cabecera, con control de versión, y después, solo si cambiaron, sustituye
+     * las líneas: las borra con una sentencia y vuelve a insertarlas. Borrar antes de insertar
+     * evita chocar con la restricción única del número de línea.
+     *
+     * <p>Delimita su propia transacción: no debe invocarse dentro de otra, porque los errores
+     * de confirmación quedarían fuera de la traducción.</p>
+     */
+    @Override
+    @Transactional
+    public Movimiento actualizar(UUID usuarioId, Movimiento movimiento) {
+        if (!movimientos.existsByIdAndUsuarioRef(movimiento.id(), usuarioId)) {
+            throw new MovimientoNoEncontrado();
+        }
+        MovimientoEntidad cabecera;
+        try {
+            cabecera = movimientos.saveAndFlush(aEntidad(usuarioId, movimiento,
+                    movimiento.creadoEn().truncatedTo(ChronoUnit.MICROS),
+                    Instant.now().truncatedTo(ChronoUnit.MICROS), movimiento.version()));
+        } catch (OptimisticLockingFailureException error) {
+            throw ConflictoDeMovimiento.versionDesactualizada(error);
+        }
+
+        List<LineaMovimientoEntidad> guardadas = movimientos.lineasDe(List.of(movimiento.id()));
+        if (!guardadas.stream().map(RepositorioMovimientosJpa::aDominio).toList().equals(movimiento.lineas())) {
+            movimientos.eliminarLineas(movimiento.id());
+            guardadas = aEntidades(usuarioId, movimiento);
+            guardadas.forEach(entityManager::persist);
+            entityManager.flush();
+        }
+        return aDominio(cabecera, guardadas, movimiento.comercio());
     }
 
     /** Busca un movimiento del usuario con sus líneas; vacío si no existe o es de otro. */
@@ -172,10 +203,26 @@ class RepositorioMovimientosJpa implements RepositorioMovimientos {
                 .toList();
     }
 
+    private static MovimientoEntidad aEntidad(UUID usuarioId, Movimiento movimiento, Instant creadoEn,
+                                              Instant actualizadoEn, Long version) {
+        return new MovimientoEntidad(movimiento.id(), usuarioId, movimiento.tipo().name(),
+                movimiento.categoriaId(), movimiento.comercioId(), movimiento.importe(), movimiento.fecha(),
+                movimiento.descripcion(), movimiento.notas(), movimiento.estado().name(),
+                movimiento.motivoAnulacion(), movimiento.origen().name(), creadoEn, actualizadoEn, version);
+    }
+
+    private static List<LineaMovimientoEntidad> aEntidades(UUID usuarioId, Movimiento movimiento) {
+        return movimiento.lineas().stream()
+                .map(linea -> new LineaMovimientoEntidad(linea.id(), usuarioId, movimiento.id(),
+                        (short) linea.numero(), linea.descripcion(), linea.cantidad(), linea.valorTotal(),
+                        linea.categoriaId()))
+                .toList();
+    }
+
     private static Movimiento aDominio(MovimientoEntidad fila, List<LineaMovimientoEntidad> lineas, String comercio) {
         return new Movimiento(fila.id(), TipoDeMovimiento.valueOf(fila.tipo()), fila.importe(), fila.fecha(),
                 fila.categoriaId(), fila.comercioId(), comercio, fila.descripcion(), fila.notas(),
-                EstadoDeMovimiento.valueOf(fila.estado()), OrigenDeMovimiento.valueOf(fila.origen()),
+                EstadoDeMovimiento.valueOf(fila.estado()), fila.motivoAnulacion(), OrigenDeMovimiento.valueOf(fila.origen()),
                 lineas.stream().map(RepositorioMovimientosJpa::aDominio).toList(), fila.creadoEn(), fila.version());
     }
 

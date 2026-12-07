@@ -14,16 +14,22 @@ import java.util.UUID;
  * <p>El ingreso lleva importe y categoría, sin comercio ni líneas. El gasto lleva comercio y
  * entre 1 y 100 líneas, cada una con su categoría; su importe es la suma de las líneas.</p>
  *
+ * <p>Es inmutable: editar o anular devuelve una copia con la misma identidad, el mismo instante
+ * de registro y la misma versión, que el repositorio incrementa al guardar. Un movimiento
+ * anulado conserva sus datos y su motivo, pero ya no admite cambios.</p>
+ *
  * @param categoriaId categoría del ingreso; {@code null} en el gasto
  * @param comercioId  comercio del gasto; {@code null} en el ingreso
  * @param comercio    nombre del comercio del gasto; {@code null} en el ingreso
  * @param notas       notas libres o {@code null}
+ * @param motivoAnulacion motivo de la anulación; solo y siempre en los anulados
  * @param creadoEn    instante del registro
  * @param version     contador de cambios para el control de concurrencia optimista
  */
 public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, LocalDate fecha,
                          UUID categoriaId, UUID comercioId, String comercio, String descripcion,
-                         String notas, EstadoDeMovimiento estado, OrigenDeMovimiento origen,
+                         String notas, EstadoDeMovimiento estado, String motivoAnulacion,
+                         OrigenDeMovimiento origen,
                          List<LineaDeGasto> lineas, Instant creadoEn, long version) {
 
     /** Zona horaria en la que se calculan la fecha contable y los meses. */
@@ -32,6 +38,7 @@ public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, Loc
     public static final int LARGO_MAXIMO_DE_LA_DESCRIPCION = 140;
     public static final int LARGO_MAXIMO_DE_LAS_NOTAS = 500;
     public static final int MAXIMO_DE_LINEAS = 100;
+    public static final int LARGO_MAXIMO_DEL_MOTIVO = 200;
 
     /** Forma y tope de un importe: hasta 12 dígitos enteros y 2 decimales. */
     public static final int DIGITOS_ENTEROS_DEL_IMPORTE = 12;
@@ -48,6 +55,11 @@ public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, Loc
         importe = Importes.dinero(importe, "El importe");
         descripcion = Importes.texto(descripcion, LARGO_MAXIMO_DE_LA_DESCRIPCION, "La descripción");
         notas = limpiarNotas(notas);
+        motivoAnulacion = motivoAnulacion == null ? null
+                : Importes.texto(motivoAnulacion, LARGO_MAXIMO_DEL_MOTIVO, "El motivo de la anulación");
+        if ((estado == EstadoDeMovimiento.ANULADO) != (motivoAnulacion != null)) {
+            throw new IllegalArgumentException("Solo un movimiento anulado lleva motivo de anulación, y siempre");
+        }
         lineas = lineas == null ? List.of() : List.copyOf(lineas);
         if (version < 0) {
             throw new IllegalArgumentException("La versión no puede ser negativa");
@@ -63,7 +75,8 @@ public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, Loc
     public static Movimiento ingreso(UUID id, BigDecimal importe, LocalDate fecha, UUID categoriaId,
                                      String descripcion, String notas, Instant creadoEn) {
         return new Movimiento(id, TipoDeMovimiento.INGRESO, importe, fecha, categoriaId, null, null,
-                descripcion, notas, EstadoDeMovimiento.EFECTIVO, OrigenDeMovimiento.MANUAL, List.of(), creadoEn, 0L);
+                descripcion, notas, EstadoDeMovimiento.EFECTIVO, null, OrigenDeMovimiento.MANUAL, List.of(),
+                creadoEn, 0L);
     }
 
     /**
@@ -76,8 +89,64 @@ public record Movimiento(UUID id, TipoDeMovimiento tipo, BigDecimal importe, Loc
         Objects.requireNonNull(lineas, "Las líneas son obligatorias");
         String texto = descripcion == null || descripcion.isBlank() ? comercio.nombre() : descripcion;
         return new Movimiento(id, TipoDeMovimiento.GASTO, sumar(lineas), fecha, null, comercio.id(),
-                comercio.nombre(), texto, notas, EstadoDeMovimiento.EFECTIVO, OrigenDeMovimiento.MANUAL,
+                comercio.nombre(), texto, notas, EstadoDeMovimiento.EFECTIVO, null, OrigenDeMovimiento.MANUAL,
                 lineas, creadoEn, 0L);
+    }
+
+    /**
+     * Devuelve el ingreso con los datos nuevos. Todos los valores son los definitivos: quien
+     * edita completa los que no cambian con los actuales.
+     *
+     * @throws ConflictoDeMovimiento    si el movimiento está anulado
+     * @throws IllegalStateException    si el movimiento no es un ingreso
+     * @throws IllegalArgumentException si algún dato incumple las reglas del ingreso
+     */
+    public Movimiento conDatosDeIngreso(BigDecimal importe, LocalDate fecha, UUID categoriaId,
+                                        String descripcion, String notas) {
+        exigirEditable(TipoDeMovimiento.INGRESO);
+        return new Movimiento(id, tipo, importe, fecha, categoriaId, null, null, descripcion, notas,
+                estado, null, origen, List.of(), creadoEn, version);
+    }
+
+    /**
+     * Devuelve el gasto con los datos nuevos; el importe vuelve a ser la suma de las líneas.
+     *
+     * @throws ConflictoDeMovimiento    si el movimiento está anulado
+     * @throws IllegalStateException    si el movimiento no es un gasto
+     * @throws IllegalArgumentException si algún dato incumple las reglas del gasto
+     */
+    public Movimiento conDatosDeGasto(LocalDate fecha, Comercio comercio, String descripcion, String notas,
+                                      List<LineaDeGasto> lineas) {
+        exigirEditable(TipoDeMovimiento.GASTO);
+        Objects.requireNonNull(comercio, "El comercio es obligatorio");
+        Objects.requireNonNull(lineas, "Las líneas son obligatorias");
+        return new Movimiento(id, tipo, sumar(lineas), fecha, null, comercio.id(), comercio.nombre(),
+                descripcion, notas, estado, null, origen, lineas, creadoEn, version);
+    }
+
+    /**
+     * Devuelve el movimiento anulado con su motivo. Deja de contar en los totales, pero conserva
+     * todos sus datos para el historial.
+     *
+     * @throws ConflictoDeMovimiento    si ya estaba anulado
+     * @throws IllegalArgumentException si el motivo está vacío o supera los 200 caracteres
+     */
+    public Movimiento anulado(String motivo) {
+        Objects.requireNonNull(motivo, "El motivo de la anulación es obligatorio");
+        if (estado == EstadoDeMovimiento.ANULADO) {
+            throw ConflictoDeMovimiento.yaAnulado();
+        }
+        return new Movimiento(id, tipo, importe, fecha, categoriaId, comercioId, comercio, descripcion, notas,
+                EstadoDeMovimiento.ANULADO, motivo, origen, lineas, creadoEn, version);
+    }
+
+    private void exigirEditable(TipoDeMovimiento esperado) {
+        if (estado == EstadoDeMovimiento.ANULADO) {
+            throw ConflictoDeMovimiento.anulado();
+        }
+        if (tipo != esperado) {
+            throw new IllegalStateException("El movimiento no es de tipo " + esperado);
+        }
     }
 
     private static void validarIngreso(UUID categoriaId, UUID comercioId, String comercio, List<LineaDeGasto> lineas) {

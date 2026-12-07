@@ -19,6 +19,24 @@ interface MovimientosSpringData extends Repository<MovimientoEntidad, UUID> {
     /** Busca por identificador y dueño; una fila ajena equivale a una inexistente. */
     Optional<MovimientoEntidad> findByIdAndUsuarioRef(UUID id, UUID usuarioRef);
 
+    /** Indica si existe la fila del dueño. */
+    boolean existsByIdAndUsuarioRef(UUID id, UUID usuarioRef);
+
+    /**
+     * Guarda los cambios de una fila existente y los envía a la base en el acto. Si la versión
+     * guardada ya no es la de la entidad, lanza {@code OptimisticLockingFailureException}.
+     */
+    MovimientoEntidad saveAndFlush(MovimientoEntidad movimiento);
+
+    /**
+     * Borra todas las líneas de un movimiento con una sola sentencia, que se ejecuta en el acto.
+     *
+     * @return número de líneas borradas
+     */
+    @Modifying
+    @Query("delete from LineaMovimientoEntidad l where l.movimientoId = :movimiento")
+    int eliminarLineas(@Param("movimiento") UUID movimiento);
+
     /** Devuelve las líneas de los movimientos indicados, ordenadas por movimiento y número. */
     @Query("select l from LineaMovimientoEntidad l where l.movimientoId in :movimientos "
             + "order by l.movimientoId, l.numero")

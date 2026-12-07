@@ -3,6 +3,7 @@ package com.smartkash.finanzas.movimientos.adaptadores.web;
 import com.smartkash.finanzas.categorias.dominio.CategoriaNoEncontrada;
 import com.smartkash.finanzas.movimientos.dominio.ComercioNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.ConflictoDeComercio;
+import com.smartkash.finanzas.movimientos.dominio.ConflictoDeMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.MovimientoNoEncontrado;
 import com.smartkash.finanzas.movimientos.dominio.ReglaDeMovimientoIncumplida;
 import com.smartkash.nucleo.web.errores.Problemas;
@@ -18,7 +19,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * Traduce las excepciones de movimientos y comercios a respuestas RFC 9457.
  * Los campos incoherentes entre sí responden 400 de validación; una regla incumplida, 400 con
- * su código; una versión desactualizada, 409; un recurso ajeno o inexistente, 404.
+ * su código; una versión desactualizada o un movimiento anulado, 409 con su código; un recurso
+ * ajeno o inexistente, 404.
  */
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
@@ -40,6 +42,13 @@ class ManejadorErroresDeMovimientos {
 
     @ExceptionHandler(ConflictoDeComercio.class)
     ResponseEntity<ProblemDetail> conflicto(ConflictoDeComercio error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(Problemas.conflicto(error.getMessage(), error.motivo().name()));
+    }
+
+    @ExceptionHandler(ConflictoDeMovimiento.class)
+    ResponseEntity<ProblemDetail> conflicto(ConflictoDeMovimiento error) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(Problemas.conflicto(error.getMessage(), error.motivo().name()));

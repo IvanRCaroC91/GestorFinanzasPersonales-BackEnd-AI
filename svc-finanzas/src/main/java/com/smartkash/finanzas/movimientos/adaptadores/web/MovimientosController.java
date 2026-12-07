@@ -1,7 +1,9 @@
 package com.smartkash.finanzas.movimientos.adaptadores.web;
 
+import com.smartkash.finanzas.movimientos.aplicacion.AnularMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.BuscarMovimientos;
 import com.smartkash.finanzas.movimientos.aplicacion.ConsultarMovimiento;
+import com.smartkash.finanzas.movimientos.aplicacion.EditarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.EliminarMovimiento;
 import com.smartkash.finanzas.movimientos.aplicacion.RegistrarMovimiento;
 import com.smartkash.finanzas.movimientos.dominio.Movimiento;
@@ -15,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,13 +47,18 @@ class MovimientosController {
     private final RegistrarMovimiento registrarMovimiento;
     private final ConsultarMovimiento consultarMovimiento;
     private final BuscarMovimientos buscarMovimientos;
+    private final EditarMovimiento editarMovimiento;
+    private final AnularMovimiento anularMovimiento;
     private final EliminarMovimiento eliminarMovimiento;
 
     MovimientosController(RegistrarMovimiento registrarMovimiento, ConsultarMovimiento consultarMovimiento,
-                          BuscarMovimientos buscarMovimientos, EliminarMovimiento eliminarMovimiento) {
+                          BuscarMovimientos buscarMovimientos, EditarMovimiento editarMovimiento,
+                          AnularMovimiento anularMovimiento, EliminarMovimiento eliminarMovimiento) {
         this.registrarMovimiento = registrarMovimiento;
         this.consultarMovimiento = consultarMovimiento;
         this.buscarMovimientos = buscarMovimientos;
+        this.editarMovimiento = editarMovimiento;
+        this.anularMovimiento = anularMovimiento;
         this.eliminarMovimiento = eliminarMovimiento;
     }
 
@@ -90,6 +98,24 @@ class MovimientosController {
     @GetMapping("/{id}")
     MovimientoRespuesta consultar(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return MovimientoRespuesta.de(consultarMovimiento.consultar(duenoDe(token), id));
+    }
+
+    /**
+     * Edita los campos enviados del movimiento si la versión coincide con la guardada, y
+     * responde 200 con el movimiento y su versión nueva.
+     */
+    @PatchMapping("/{id}")
+    MovimientoRespuesta editar(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                               @Valid @RequestBody EditarMovimientoSolicitud solicitud) {
+        SolicitudInvalida.siHay(solicitud.erroresDeContenido());
+        return MovimientoRespuesta.de(editarMovimiento.editar(duenoDe(token), id, solicitud.comoCambios()));
+    }
+
+    /** Anula el movimiento con su motivo y responde 200 con el movimiento anulado. */
+    @PostMapping("/{id}/anulacion")
+    MovimientoRespuesta anular(@AuthenticationPrincipal Jwt token, @PathVariable UUID id,
+                               @Valid @RequestBody AnularMovimientoSolicitud solicitud) {
+        return MovimientoRespuesta.de(anularMovimiento.anular(duenoDe(token), id, solicitud.motivo()));
     }
 
     /** Elimina el movimiento con sus líneas y responde 204. */

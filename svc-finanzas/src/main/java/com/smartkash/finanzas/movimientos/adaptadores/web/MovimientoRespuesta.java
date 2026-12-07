@@ -14,12 +14,14 @@ import java.util.UUID;
 
 /**
  * Representación de un movimiento en las respuestas de la API. En el ingreso, el comercio va
- * nulo y las líneas vacías; en el gasto, la categoría va nula porque está en cada línea.
+ * nulo y las líneas vacías; en el gasto, la categoría va nula porque está en cada línea. El
+ * motivo de anulación solo tiene valor en los anulados.
  */
 record MovimientoRespuesta(UUID id, TipoDeMovimiento tipo, BigDecimal importe, LocalDate fecha,
                            UUID categoriaId, String descripcion, UUID comercioId, String comercio,
                            List<Linea> lineas, String notas, EstadoDeMovimiento estado,
-                           OrigenDeMovimiento origen, Instant creadoEn, long version) {
+                           String motivoAnulacion, OrigenDeMovimiento origen, Instant creadoEn,
+                           long version) {
 
     /** Producto de un gasto en la respuesta. */
     record Linea(UUID id, int numero, String descripcion, BigDecimal cantidad, BigDecimal valorTotal,
@@ -36,6 +38,6 @@ record MovimientoRespuesta(UUID id, TipoDeMovimiento tipo, BigDecimal importe, L
         return new MovimientoRespuesta(movimiento.id(), movimiento.tipo(), movimiento.importe(), movimiento.fecha(),
                 movimiento.categoriaId(), movimiento.descripcion(), movimiento.comercioId(), movimiento.comercio(),
                 movimiento.lineas().stream().map(Linea::de).toList(), movimiento.notas(), movimiento.estado(),
-                movimiento.origen(), movimiento.creadoEn(), movimiento.version());
+                movimiento.motivoAnulacion(), movimiento.origen(), movimiento.creadoEn(), movimiento.version());
     }
 }
