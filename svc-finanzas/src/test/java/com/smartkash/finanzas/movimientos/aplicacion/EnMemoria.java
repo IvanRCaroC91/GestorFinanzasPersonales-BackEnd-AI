@@ -78,6 +78,16 @@ final class EnMemoria {
         public Categoria actualizar(UUID usuarioId, Categoria categoria) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public boolean enUso(UUID usuarioId, UUID categoriaId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean eliminar(UUID usuarioId, UUID categoriaId) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     /** Comercios por dueño; el nombre es único sin distinguir mayúsculas, como en la base. */

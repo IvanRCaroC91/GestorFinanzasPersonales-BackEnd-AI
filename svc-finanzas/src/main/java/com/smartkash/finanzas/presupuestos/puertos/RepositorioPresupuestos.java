@@ -1,8 +1,10 @@
 package com.smartkash.finanzas.presupuestos.puertos;
 
 import com.smartkash.finanzas.presupuestos.dominio.ConflictoDePresupuesto;
+import com.smartkash.finanzas.presupuestos.dominio.CopiaDePresupuestos;
 import com.smartkash.finanzas.presupuestos.dominio.Presupuesto;
 import com.smartkash.finanzas.presupuestos.dominio.PresupuestoNoEncontrado;
+import com.smartkash.finanzas.presupuestos.dominio.ResultadoCopia;
 
 import java.time.YearMonth;
 import java.util.List;
@@ -45,4 +47,10 @@ public interface RepositorioPresupuestos {
      * @return {@code true} si existía y se eliminó
      */
     boolean eliminar(UUID usuarioId, UUID presupuestoId);
+
+    /**
+     * Crea en el mes de destino los presupuestos del mes de origen que aún no existen allí, con
+     * el mismo límite, y cuenta cuántos creó y cuántos omitió. Los existentes no se modifican.
+     */
+    ResultadoCopia copiar(UUID usuarioId, CopiaDePresupuestos copia);
 }

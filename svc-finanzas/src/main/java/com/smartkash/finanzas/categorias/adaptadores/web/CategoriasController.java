@@ -3,12 +3,14 @@ package com.smartkash.finanzas.categorias.adaptadores.web;
 import com.smartkash.finanzas.categorias.aplicacion.ActualizarCategoria;
 import com.smartkash.finanzas.categorias.aplicacion.ConsultarCategorias;
 import com.smartkash.finanzas.categorias.aplicacion.CrearCategoria;
+import com.smartkash.finanzas.categorias.aplicacion.EliminarCategoria;
 import com.smartkash.finanzas.categorias.dominio.Categoria;
 import com.smartkash.finanzas.categorias.dominio.TipoDeCategoria;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,12 +37,14 @@ class CategoriasController {
     private final ConsultarCategorias consultarCategorias;
     private final CrearCategoria crearCategoria;
     private final ActualizarCategoria actualizarCategoria;
+    private final EliminarCategoria eliminarCategoria;
 
     CategoriasController(ConsultarCategorias consultarCategorias, CrearCategoria crearCategoria,
-                         ActualizarCategoria actualizarCategoria) {
+                         ActualizarCategoria actualizarCategoria, EliminarCategoria eliminarCategoria) {
         this.consultarCategorias = consultarCategorias;
         this.crearCategoria = crearCategoria;
         this.actualizarCategoria = actualizarCategoria;
+        this.eliminarCategoria = eliminarCategoria;
     }
 
     /** Lista las categorías del usuario, filtradas por tipo si se indica. */
@@ -68,6 +72,13 @@ class CategoriasController {
                                   @PathVariable UUID id,
                                   @Valid @RequestBody ActualizarCategoriaSolicitud solicitud) {
         return CategoriaRespuesta.de(actualizarCategoria.actualizar(duenoDe(token), id, solicitud.aCambios()));
+    }
+
+    /** Elimina una categoría sin uso y responde 204; si está en uso responde 409. */
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> eliminar(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        eliminarCategoria.eliminar(duenoDe(token), id);
+        return ResponseEntity.noContent().build();
     }
 
     private static UUID duenoDe(Jwt token) {

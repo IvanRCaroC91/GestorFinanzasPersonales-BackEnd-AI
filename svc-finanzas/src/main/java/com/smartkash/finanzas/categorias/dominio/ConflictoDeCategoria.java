@@ -17,7 +17,9 @@ public class ConflictoDeCategoria extends RuntimeException {
         /** Ya existe una categoría de ese tipo con ese nombre. */
         NOMBRE_REPETIDO,
         /** La categoría cambió desde que la persona la leyó. */
-        VERSION_DESACTUALIZADA
+        VERSION_DESACTUALIZADA,
+        /** La usan movimientos, líneas de gasto, comercios o presupuestos: no se puede eliminar. */
+        CATEGORIA_EN_USO
     }
 
     private final Motivo motivo;
@@ -47,6 +49,17 @@ public class ConflictoDeCategoria extends RuntimeException {
         return new ConflictoDeCategoria(Motivo.VERSION_DESACTUALIZADA, "La categoría cambió mientras la editabas. Vuelve a cargarla e inténtalo de nuevo.", causa);
     }
 
+
+    /** Categoría en uso detectada antes de eliminar. */
+    public static ConflictoDeCategoria enUso() {
+        return enUso(null);
+    }
+
+    /** Categoría en uso detectada por la base de datos al eliminar; conserva la causa original. */
+    public static ConflictoDeCategoria enUso(Throwable causa) {
+        return new ConflictoDeCategoria(Motivo.CATEGORIA_EN_USO,
+                "La categoría tiene movimientos, comercios o presupuestos y no se puede eliminar.", causa);
+    }
 
     /** La clase de conflicto; la web la usará como código de error. */
     public Motivo motivo() {

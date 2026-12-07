@@ -42,4 +42,19 @@ public interface RepositorioCategorias {
 
     /** Guarda cambios solo si nadie la modificó desde que se leyó. */
     Categoria actualizar(UUID usuarioId, Categoria categoria);
+
+    /**
+     * Indica si la categoría la usa algún movimiento (también anulado), línea de gasto, comercio
+     * o presupuesto de la persona.
+     */
+    boolean enUso(UUID usuarioId, UUID categoriaId);
+
+    /**
+     * Elimina la categoría de la persona.
+     *
+     * @return {@code true} si existía y se eliminó; {@code false} si no existe o no es suya
+     * @throws com.smartkash.finanzas.categorias.dominio.ConflictoDeCategoria si la base de datos
+     *         la ve en uso al borrarla
+     */
+    boolean eliminar(UUID usuarioId, UUID categoriaId);
 }

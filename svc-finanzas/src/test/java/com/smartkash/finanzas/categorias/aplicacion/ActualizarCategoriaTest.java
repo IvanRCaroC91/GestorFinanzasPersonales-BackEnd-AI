@@ -138,5 +138,15 @@ class ActualizarCategoriaTest {
             actualizaciones++;
             return categoria;
         }
+
+        @Override
+        public boolean enUso(UUID usuarioId, UUID categoriaId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean eliminar(UUID usuarioId, UUID categoriaId) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

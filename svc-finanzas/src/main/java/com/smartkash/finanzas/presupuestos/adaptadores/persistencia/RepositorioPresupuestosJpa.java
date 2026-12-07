@@ -1,11 +1,15 @@
 package com.smartkash.finanzas.presupuestos.adaptadores.persistencia;
 
 import com.smartkash.finanzas.presupuestos.dominio.ConflictoDePresupuesto;
+import com.smartkash.finanzas.presupuestos.dominio.CopiaDePresupuestos;
+import com.smartkash.finanzas.presupuestos.dominio.ResultadoCopia;
 import com.smartkash.finanzas.presupuestos.dominio.Presupuesto;
 import com.smartkash.finanzas.presupuestos.dominio.PresupuestoNoEncontrado;
 import com.smartkash.finanzas.presupuestos.puertos.RepositorioPresupuestos;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,10 +30,45 @@ class RepositorioPresupuestosJpa implements RepositorioPresupuestos {
     /** Restricción única de categoría y mes por usuario. */
     private static final String RESTRICCION_DUPLICADO = "uq_presupuestos_categoria_mes";
 
-    private final PresupuestosSpringData presupuestos;
+    /*
+     * Una sola sentencia: «origen» lee los presupuestos del mes de origen, «creados» inserta en
+     * el destino los que faltan (ON CONFLICT DO NOTHING omite los que ya existen gracias a la
+     * restricción única) y el SELECT final cuenta ambos. Al ser una sentencia, el total y los
+     * creados salen de la misma foto de los datos, también con copias simultáneas.
+     */
+    private static final String COPIAR = """
+            WITH origen AS (
+                SELECT categoria_id, limite
+                FROM presupuestos
+                WHERE usuario_ref = :usuario AND mes = :origen
+            ), creados AS (
+                INSERT INTO presupuestos (id, usuario_ref, categoria_id, mes, limite)
+                SELECT gen_random_uuid(), :usuario, o.categoria_id, :destino, o.limite
+                FROM origen o
+                ON CONFLICT ON CONSTRAINT uq_presupuestos_categoria_mes DO NOTHING
+                RETURNING 1
+            )
+            SELECT (SELECT count(*) FROM origen) AS en_origen, (SELECT count(*) FROM creados) AS creados
+            """;
 
-    RepositorioPresupuestosJpa(PresupuestosSpringData presupuestos) {
+    private final PresupuestosSpringData presupuestos;
+    private final NamedParameterJdbcTemplate jdbc;
+
+    RepositorioPresupuestosJpa(PresupuestosSpringData presupuestos, NamedParameterJdbcTemplate jdbc) {
         this.presupuestos = presupuestos;
+        this.jdbc = jdbc;
+    }
+
+    /** Copia los presupuestos que faltan en el mes de destino y cuenta creados y omitidos. */
+    @Override
+    @Transactional
+    public ResultadoCopia copiar(UUID usuarioId, CopiaDePresupuestos copia) {
+        MapSqlParameterSource parametros = new MapSqlParameterSource()
+                .addValue("usuario", usuarioId)
+                .addValue("origen", aFecha(copia.origen()))
+                .addValue("destino", aFecha(copia.destino()));
+        return jdbc.queryForObject(COPIAR, parametros,
+                (fila, numero) -> ResultadoCopia.de(fila.getInt("en_origen"), fila.getInt("creados")));
     }
 
     /** Lista los presupuestos del usuario en un mes. */

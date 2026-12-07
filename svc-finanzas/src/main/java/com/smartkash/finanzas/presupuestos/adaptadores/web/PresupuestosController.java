@@ -2,6 +2,7 @@ package com.smartkash.finanzas.presupuestos.adaptadores.web;
 
 import com.smartkash.finanzas.presupuestos.aplicacion.CambiarLimite;
 import com.smartkash.finanzas.presupuestos.aplicacion.ConsultarPresupuestos;
+import com.smartkash.finanzas.presupuestos.aplicacion.CopiarPresupuestos;
 import com.smartkash.finanzas.presupuestos.aplicacion.CrearPresupuesto;
 import com.smartkash.finanzas.presupuestos.aplicacion.EliminarPresupuesto;
 import com.smartkash.finanzas.presupuestos.dominio.Presupuesto;
@@ -38,13 +39,26 @@ class PresupuestosController {
     private final CrearPresupuesto crearPresupuesto;
     private final CambiarLimite cambiarLimite;
     private final EliminarPresupuesto eliminarPresupuesto;
+    private final CopiarPresupuestos copiarPresupuestos;
 
     PresupuestosController(ConsultarPresupuestos consultarPresupuestos, CrearPresupuesto crearPresupuesto,
-                           CambiarLimite cambiarLimite, EliminarPresupuesto eliminarPresupuesto) {
+                           CambiarLimite cambiarLimite, EliminarPresupuesto eliminarPresupuesto,
+                           CopiarPresupuestos copiarPresupuestos) {
         this.consultarPresupuestos = consultarPresupuestos;
         this.crearPresupuesto = crearPresupuesto;
         this.cambiarLimite = cambiarLimite;
         this.eliminarPresupuesto = eliminarPresupuesto;
+        this.copiarPresupuestos = copiarPresupuestos;
+    }
+
+    /**
+     * Copia los presupuestos de un mes a otro y responde 200 con cuántos creó y cuántos omitió
+     * porque ya existían. No sobrescribe ninguno.
+     */
+    @PostMapping("/copia")
+    ResultadoCopiaRespuesta copiar(@AuthenticationPrincipal Jwt token,
+                                   @Valid @RequestBody CopiaDePresupuestosSolicitud solicitud) {
+        return ResultadoCopiaRespuesta.de(copiarPresupuestos.copiar(duenoDe(token), solicitud.comoCopia()));
     }
 
     /** Lista los presupuestos del usuario en el mes indicado. */

@@ -4,9 +4,12 @@ import com.smartkash.finanzas.EnParalelo;
 import com.smartkash.finanzas.PruebaConContenedores;
 import com.smartkash.finanzas.presupuestos.aplicacion.CambiarLimite;
 import com.smartkash.finanzas.presupuestos.aplicacion.CrearPresupuesto;
+import com.smartkash.finanzas.presupuestos.aplicacion.CopiarPresupuestos;
 import com.smartkash.finanzas.presupuestos.dominio.ConflictoDePresupuesto;
+import com.smartkash.finanzas.presupuestos.dominio.CopiaDePresupuestos;
 import com.smartkash.finanzas.presupuestos.dominio.Presupuesto;
 import com.smartkash.finanzas.presupuestos.dominio.PresupuestoNoEncontrado;
+import com.smartkash.finanzas.presupuestos.dominio.ResultadoCopia;
 import com.smartkash.finanzas.presupuestos.puertos.RepositorioPresupuestos;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +21,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +47,9 @@ class RepositorioPresupuestosJpaTest extends PruebaConContenedores {
 
     @Autowired
     private CambiarLimite cambiarLimite;
+
+    @Autowired
+    private CopiarPresupuestos copiarPresupuestos;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -200,6 +208,26 @@ class RepositorioPresupuestosJpaTest extends PruebaConContenedores {
         assertThat(repositorio.eliminar(usuario, propio.id())).isTrue();
         assertThat(repositorio.eliminar(usuario, propio.id())).isFalse();
         assertThat(repositorio.buscar(usuario, propio.id())).isEmpty();
+    }
+
+    // ---------- Copia entre meses ----------
+
+    @Test
+    void copias_simultaneas_crean_cada_presupuesto_una_sola_vez_y_cuadran_creados_y_omitidos() {
+        UUID usuario = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            repositorio.guardar(usuario, presupuesto(categoriaDeGasto(usuario), DICIEMBRE, "100"));
+        }
+        YearMonth enero = DICIEMBRE.plusMonths(1);
+        List<ResultadoCopia> resultados = new CopyOnWriteArrayList<>();
+
+        EnParalelo.Resultado resultado = EnParalelo.ejecutar(HILOS, () -> resultados.add(
+                copiarPresupuestos.copiar(usuario, new CopiaDePresupuestos(DICIEMBRE, enero))));
+
+        assertThat(resultado.exitos()).isEqualTo(HILOS);
+        assertThat(resultados).allSatisfy(r -> assertThat(r.creados() + r.omitidos()).isEqualTo(5));
+        assertThat(resultados.stream().mapToInt(ResultadoCopia::creados).sum()).isEqualTo(5);
+        assertThat(repositorio.listar(usuario, enero)).hasSize(5);
     }
 
     private static Presupuesto presupuesto(UUID categoria, YearMonth mes, String limite) {
