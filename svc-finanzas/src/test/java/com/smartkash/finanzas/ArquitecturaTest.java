@@ -1,11 +1,15 @@
 package com.smartkash.finanzas;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import org.springframework.web.bind.annotation.RestController;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameStartingWith;
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
@@ -44,11 +48,12 @@ class ArquitecturaTest {
     private static final String PAQUETE_MOVIMIENTOS = "com.smartkash.finanzas.movimientos..";
     private static final String PAQUETE_INFORMES = "com.smartkash.finanzas.informes..";
     private static final String PAQUETE_METAS = "com.smartkash.finanzas.metas..";
+    private static final String PAQUETE_SUGERENCIAS = "com.smartkash.finanzas.sugerencias..";
 
     /** Todas las funcionalidades del servicio. */
     private static final String[] FUNCIONALIDADES = {
             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES,
-            PAQUETE_METAS};
+            PAQUETE_METAS, PAQUETE_SUGERENCIAS};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -278,4 +283,56 @@ class ArquitecturaTest {
             noClasses().that().resideInAPackage(PAQUETE_CUENTAS)
                     .should().dependOnClassesThat().resideInAnyPackage(
                             PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS);
+
+    /**
+     * Lo único que sugerencias puede usar de categorías y de comercios: sus puertos de lectura y
+     * las clases de dominio que esos puertos devuelven. Nada de repositorios con escritura, casos
+     * de uso ni adaptadores.
+     */
+    private static final DescribedPredicate<JavaClass> LECTURA_PERMITIDA_A_SUGERENCIAS =
+            name("com.smartkash.finanzas.categorias.puertos.LecturaDeCategorias")
+                    .or(name("com.smartkash.finanzas.categorias.dominio.Categoria"))
+                    .or(name("com.smartkash.finanzas.categorias.dominio.TipoDeCategoria"))
+                    .or(name("com.smartkash.finanzas.movimientos.puertos.LecturaDeComercios"))
+                    .or(name("com.smartkash.finanzas.movimientos.dominio.Comercio"))
+                    .forSubtype();
+
+    /**
+     * Sugerir una categoría es de solo lectura: sugerencias consulta categorías y comercios por
+     * sus puertos de lectura y nunca usa sus repositorios, que también escriben.
+     */
+    @ArchTest
+    static final ArchRule sugerencias_lee_categorias_y_comercios_solo_por_sus_puertos_de_lectura =
+            noClasses().that().resideInAPackage(PAQUETE_SUGERENCIAS)
+                    .should().dependOnClassesThat(resideInAnyPackage(PAQUETE_CATEGORIAS, PAQUETE_MOVIMIENTOS)
+                            .and(not(LECTURA_PERMITIDA_A_SUGERENCIAS)));
+
+    /**
+     * El dominio, los casos de uso y los puertos de sugerencias no conocen ninguna otra
+     * funcionalidad: los adaptadores de lectura son el único puente hacia categorías y comercios.
+     */
+    @ArchTest
+    static final ArchRule el_negocio_de_sugerencias_no_conoce_otras_funcionalidades =
+            noClasses().that().resideInAnyPackage(
+                            "com.smartkash.finanzas.sugerencias.dominio..",
+                            "com.smartkash.finanzas.sugerencias.aplicacion..",
+                            "com.smartkash.finanzas.sugerencias.puertos..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_INFORMES, PAQUETE_METAS);
+
+    /** Sugerencias no usa cuentas, presupuestos, informes ni metas. */
+    @ArchTest
+    static final ArchRule sugerencias_no_depende_de_otras_funcionalidades =
+            noClasses().that().resideInAPackage(PAQUETE_SUGERENCIAS)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_PRESUPUESTOS, PAQUETE_INFORMES, PAQUETE_METAS);
+
+    /** Ninguna otra funcionalidad usa clases de sugerencias. */
+    @ArchTest
+    static final ArchRule ninguna_funcionalidad_depende_de_las_sugerencias =
+            noClasses().that().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_INFORMES, PAQUETE_METAS)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
 }

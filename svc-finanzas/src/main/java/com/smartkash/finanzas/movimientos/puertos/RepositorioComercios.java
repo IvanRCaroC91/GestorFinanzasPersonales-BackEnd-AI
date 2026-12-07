@@ -10,9 +10,9 @@ import java.util.UUID;
 
 /**
  * Puerto de salida para guardar y consultar comercios. Todas las operaciones se limitan al
- * propietario indicado.
+ * propietario indicado. La búsqueda por nombre la hereda de {@link LecturaDeComercios}.
  */
-public interface RepositorioComercios {
+public interface RepositorioComercios extends LecturaDeComercios {
 
     /**
      * Lista los comercios del usuario.
@@ -23,9 +23,6 @@ public interface RepositorioComercios {
 
     /** Busca un comercio del usuario; vacío si no existe o es de otro. */
     Optional<Comercio> buscar(UUID usuarioId, UUID comercioId);
-
-    /** Busca un comercio del usuario por su nombre, sin distinguir mayúsculas. */
-    Optional<Comercio> buscarPorNombre(UUID usuarioId, String nombre);
 
     /**
      * Guarda un comercio nuevo.
