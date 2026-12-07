@@ -1,9 +1,11 @@
 package com.smartkash.finanzas.informes.adaptadores.persistencia;
 
+import com.smartkash.finanzas.informes.dominio.CifrasDelMes;
 import com.smartkash.finanzas.informes.dominio.EjecucionDeCategoria;
 import com.smartkash.finanzas.informes.dominio.EjecucionDelMes;
 import com.smartkash.finanzas.informes.dominio.GastoDeCategoria;
 import com.smartkash.finanzas.informes.dominio.LineaDeCategoria;
+import com.smartkash.finanzas.informes.dominio.MesDeEvolucion;
 import com.smartkash.finanzas.informes.puertos.LecturaDeInformes;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -81,6 +83,65 @@ class LecturaDeInformesJdbc implements LecturaDeInformes {
             ORDER BY m.fecha DESC, m.creado_en DESC, m.id, l.numero
             """;
 
+    /*
+     * Ingresos por su importe y gastos desde sus líneas, con el número de movimientos efectivos
+     * de cada tipo. Los movimientos no llevan cuenta, así que el saldo calculado de una cuenta es
+     * su saldo inicial: se suman las cuentas activas.
+     */
+    private static final String RESUMEN = """
+            WITH ingresos AS (
+                SELECT COALESCE(SUM(m.importe), 0) AS total, COUNT(*) AS registros
+                FROM movimientos m
+                WHERE m.usuario_ref = :usuario AND m.tipo = 'INGRESO' AND m.estado = 'EFECTIVO'
+                  AND m.fecha >= :inicio AND m.fecha < :fin
+            ), gastos AS (
+                SELECT COALESCE(SUM(l.valor_total), 0) AS total, COUNT(DISTINCT m.id) AS registros
+                FROM lineas_movimiento l
+                JOIN movimientos m ON m.id = l.movimiento_id
+                WHERE l.usuario_ref = :usuario AND m.usuario_ref = :usuario
+                  AND m.tipo = 'GASTO' AND m.estado = 'EFECTIVO'
+                  AND m.fecha >= :inicio AND m.fecha < :fin
+            ), saldo AS (
+                SELECT COALESCE(SUM(c.saldo_inicial), 0) AS total
+                FROM cuentas c
+                WHERE c.usuario_ref = :usuario AND NOT c.archivada
+            )
+            SELECT i.total AS ingresos, g.total AS gastos, i.registros + g.registros AS registros,
+                   s.total AS saldo
+            FROM ingresos i CROSS JOIN gastos g CROSS JOIN saldo s
+            """;
+
+    /*
+     * generate_series produce un mes por fila, también los meses sin movimientos; los totales se
+     * agrupan por el primer día de cada mes y se unen a esa serie.
+     */
+    private static final String EVOLUCION = """
+            WITH serie AS (
+                SELECT CAST(generate_series(CAST(:desde AS date), CAST(:hasta AS date), INTERVAL '1 month') AS date)
+                       AS mes
+            ), ingresos AS (
+                SELECT CAST(date_trunc('month', m.fecha) AS date) AS mes, SUM(m.importe) AS total
+                FROM movimientos m
+                WHERE m.usuario_ref = :usuario AND m.tipo = 'INGRESO' AND m.estado = 'EFECTIVO'
+                  AND m.fecha >= :desde AND m.fecha < :fin
+                GROUP BY 1
+            ), gastos AS (
+                SELECT CAST(date_trunc('month', m.fecha) AS date) AS mes, SUM(l.valor_total) AS total
+                FROM lineas_movimiento l
+                JOIN movimientos m ON m.id = l.movimiento_id
+                WHERE l.usuario_ref = :usuario AND m.usuario_ref = :usuario
+                  AND m.tipo = 'GASTO' AND m.estado = 'EFECTIVO'
+                  AND m.fecha >= :desde AND m.fecha < :fin
+                GROUP BY 1
+            )
+            SELECT s.mes, COALESCE(i.total, 0) AS ingresos, COALESCE(g.total, 0) AS gastos,
+                   (i.mes IS NULL AND g.mes IS NULL) AS sin_registros
+            FROM serie s
+            LEFT JOIN ingresos i ON i.mes = s.mes
+            LEFT JOIN gastos g ON g.mes = s.mes
+            ORDER BY s.mes
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     LecturaDeInformesJdbc(NamedParameterJdbcTemplate jdbc) {
@@ -118,6 +179,26 @@ class LecturaDeInformesJdbc implements LecturaDeInformes {
                         fila.getObject("fecha", LocalDate.class), fila.getString("comercio"),
                         fila.getString("descripcion"), fila.getBigDecimal("cantidad"),
                         fila.getBigDecimal("valor_total")));
+    }
+
+    @Override
+    public CifrasDelMes cifrasDelMes(UUID usuarioId, YearMonth mes) {
+        return jdbc.queryForObject(RESUMEN, parametros(usuarioId, mes),
+                (fila, numero) -> new CifrasDelMes(mes, fila.getBigDecimal("ingresos"), fila.getBigDecimal("gastos"),
+                        fila.getLong("registros"), fila.getBigDecimal("saldo")));
+    }
+
+    @Override
+    public List<MesDeEvolucion> evolucion(UUID usuarioId, YearMonth desde, YearMonth hasta) {
+        MapSqlParameterSource parametros = new MapSqlParameterSource()
+                .addValue("usuario", usuarioId)
+                .addValue("desde", desde.atDay(1))
+                .addValue("hasta", hasta.atDay(1))
+                .addValue("fin", hasta.plusMonths(1).atDay(1));
+        return jdbc.query(EVOLUCION, parametros,
+                (fila, numero) -> new MesDeEvolucion(YearMonth.from(fila.getObject("mes", LocalDate.class)),
+                        fila.getBigDecimal("ingresos"), fila.getBigDecimal("gastos"),
+                        fila.getBoolean("sin_registros")));
     }
 
     private static MapSqlParameterSource parametros(UUID usuarioId, YearMonth mes) {
