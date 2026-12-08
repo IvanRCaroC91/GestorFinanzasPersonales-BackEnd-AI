@@ -49,11 +49,12 @@ class ArquitecturaTest {
     private static final String PAQUETE_INFORMES = "com.smartkash.finanzas.informes..";
     private static final String PAQUETE_METAS = "com.smartkash.finanzas.metas..";
     private static final String PAQUETE_SUGERENCIAS = "com.smartkash.finanzas.sugerencias..";
+    private static final String PAQUETE_ASISTENTE = "com.smartkash.finanzas.asistente..";
 
     /** Todas las funcionalidades del servicio. */
     private static final String[] FUNCIONALIDADES = {
             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES,
-            PAQUETE_METAS, PAQUETE_SUGERENCIAS};
+            PAQUETE_METAS, PAQUETE_SUGERENCIAS, PAQUETE_ASISTENTE};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -335,4 +336,25 @@ class ArquitecturaTest {
                             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
                             PAQUETE_INFORMES, PAQUETE_METAS)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
+
+    /**
+     * El asistente solo lee: usa de informes su puerto de lectura y su dominio, y no usa ninguna
+     * otra funcionalidad.
+     */
+    @ArchTest
+    static final ArchRule asistente_solo_lee_informes_por_su_puerto =
+            noClasses().that().resideInAPackage(PAQUETE_ASISTENTE)
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.smartkash.finanzas.informes.aplicacion..",
+                            "com.smartkash.finanzas.informes.adaptadores..",
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_METAS, PAQUETE_SUGERENCIAS);
+
+    /** Ninguna otra funcionalidad usa clases del asistente. */
+    @ArchTest
+    static final ArchRule ninguna_funcionalidad_depende_del_asistente =
+            noClasses().that().resideInAnyPackage(
+                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
+                            PAQUETE_INFORMES, PAQUETE_METAS, PAQUETE_SUGERENCIAS)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_ASISTENTE);
 }
