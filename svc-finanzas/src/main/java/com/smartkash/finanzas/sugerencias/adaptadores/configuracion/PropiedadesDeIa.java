@@ -24,7 +24,9 @@ record PropiedadesDeIa(Proveedor proveedor, Consentimiento consentimiento, int s
     /** Proveedores de IA disponibles. */
     enum Proveedor {
         /** Proveedor determinista que no sale del servicio. */
-        SIMULADO
+        SIMULADO,
+        /** Modelo local en Ollama; su dirección y su modelo están en {@code smartkash.ia.ollama}. */
+        OLLAMA
     }
 
     /** Respuesta fija mientras el consentimiento no se consulte al servicio de identidad. */
