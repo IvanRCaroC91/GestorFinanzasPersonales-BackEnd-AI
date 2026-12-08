@@ -1,6 +1,7 @@
 package com.smartkash.finanzas.sugerencias.adaptadores.configuracion;
 
 import com.smartkash.finanzas.sugerencias.adaptadores.consentimiento.ConsentimientoPorConfiguracion;
+import com.smartkash.finanzas.sugerencias.adaptadores.ia.ProveedorOllama;
 import com.smartkash.finanzas.sugerencias.adaptadores.ia.ProveedorSimulado;
 import com.smartkash.finanzas.sugerencias.aplicacion.SugerirCategorias;
 import com.smartkash.finanzas.sugerencias.puertos.CatalogoDeCategorias;
@@ -10,6 +11,8 @@ import com.smartkash.finanzas.sugerencias.puertos.ProveedorDeSugerencias;
 import com.smartkash.finanzas.sugerencias.puertos.ReglasDeComercio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,10 +30,12 @@ class ConfiguracionDeSugerencias {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConfiguracionDeSugerencias.class);
 
+    /** Con {@code ollama} usa el cliente que crea la configuración de Ollama, que solo existe en ese caso. */
     @Bean
-    ProveedorDeSugerencias proveedorDeSugerencias(PropiedadesDeIa propiedades) {
+    ProveedorDeSugerencias proveedorDeSugerencias(PropiedadesDeIa propiedades, ObjectProvider<ChatModel> modelo) {
         return switch (propiedades.proveedor()) {
             case SIMULADO -> new ProveedorSimulado();
+            case OLLAMA -> new ProveedorOllama(modelo.getObject());
         };
     }
 

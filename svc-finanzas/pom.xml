@@ -13,6 +13,24 @@
     <name>Servicio de finanzas</name>
     <description>Cuentas, categorias y movimientos del usuario</description>
 
+    <properties>
+        <!-- Spring AI 2.0.x es la linea que declara compatibilidad con Spring Boot 4.0.x y 4.1.x. -->
+        <spring-ai.version>2.0.3</spring-ai.version>
+    </properties>
+
+    <!-- Lista de versiones de Spring AI: fija juntas las versiones de todos sus modulos. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Piezas compartidas con los demas servicios. -->
         <dependency>
@@ -115,6 +133,21 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
+
+        <!-- Cliente de Ollama de Spring AI: habla con un modelo local por HTTP. Se usa el modulo,
+             no el starter, para que nada se configure ni se conecte solo al arrancar: el cliente
+             se crea unicamente cuando smartkash.ia.proveedor vale ollama. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-ollama</artifactId>
+        </dependency>
+        <!-- El constructor del cliente de Ollama prepara tambien un cliente reactivo (WebClient),
+             aunque aqui solo se usan llamadas bloqueantes. Sin esta libreria no se puede crear.
+             No cambia el tipo de aplicacion: con Spring MVC presente, el servicio sigue siendo servlet. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webflux</artifactId>
         </dependency>
 
     </dependencies>

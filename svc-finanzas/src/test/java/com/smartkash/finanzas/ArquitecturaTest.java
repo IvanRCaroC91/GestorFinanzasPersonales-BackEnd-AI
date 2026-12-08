@@ -338,17 +338,39 @@ class ArquitecturaTest {
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
 
     /**
+     * El depurador de texto de sugerencias, que quita correos, teléfonos y números largos. Es lo
+     * único que el asistente puede usar de sugerencias, para depurar los nombres de categoría
+     * antes de enviarlos a un modelo.
+     */
+    private static final DescribedPredicate<JavaClass> DEPURADOR_DE_TEXTO =
+            name("com.smartkash.finanzas.sugerencias.dominio.DepuradorDeTexto").forSubtype();
+
+    /**
      * El asistente solo lee: usa de informes su puerto de lectura y su dominio, y no usa ninguna
-     * otra funcionalidad.
+     * otra funcionalidad, salvo el depurador de texto de sugerencias.
      */
     @ArchTest
     static final ArchRule asistente_solo_lee_informes_por_su_puerto =
             noClasses().that().resideInAPackage(PAQUETE_ASISTENTE)
-                    .should().dependOnClassesThat().resideInAnyPackage(
+                    .should().dependOnClassesThat(resideInAnyPackage(
                             "com.smartkash.finanzas.informes.aplicacion..",
                             "com.smartkash.finanzas.informes.adaptadores..",
                             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
-                            PAQUETE_METAS, PAQUETE_SUGERENCIAS);
+                            PAQUETE_METAS)
+                            .or(resideInAPackage(PAQUETE_SUGERENCIAS).and(not(DEPURADOR_DE_TEXTO))));
+
+    /**
+     * El dominio, el caso de uso y los puertos del asistente no usan nada de sugerencias: el
+     * depurador solo lo usan los adaptadores que hablan con un modelo.
+     */
+    @ArchTest
+    static final ArchRule el_negocio_del_asistente_no_conoce_sugerencias =
+            noClasses().that().resideInAnyPackage(
+                            "com.smartkash.finanzas.asistente.dominio..",
+                            "com.smartkash.finanzas.asistente.aplicacion..",
+                            "com.smartkash.finanzas.asistente.puertos..")
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
+
 
     /** Ninguna otra funcionalidad usa clases del asistente. */
     @ArchTest

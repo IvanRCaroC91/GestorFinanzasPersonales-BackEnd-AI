@@ -53,14 +53,20 @@ finanzas:
     emisor: ${FINANZAS_TOKEN_EMISOR:}
 
 # Sugerencia de categoría con IA. Ningún valor es secreto; todos se pueden cambiar por variable de entorno.
-# - proveedor: «simulado» es un proveedor determinista que no sale del servicio.
+# - proveedor: «simulado» (por defecto) es un proveedor determinista que no sale del servicio; «ollama» usa
+#   un modelo local. Con el perfil «ollama» (application-ollama.yml) se elige Ollama con un tiempo máximo realista.
 # - consentimiento: respuesta fija mientras el servicio de identidad no publique el consentimiento de cada usuario.
 #   «denegado» (por defecto) impide que cualquier dato llegue a la IA; «concedido» solo para pruebas y demostraciones.
 # - sugerencias-diarias: solicitudes al proveedor por usuario y día (0 desactiva la IA).
-# - tiempo-maximo: espera máxima por la respuesta del proveedor; si se supera, no hay sugerencia.
+# - tiempo-maximo: espera máxima por la respuesta del proveedor; si se supera, no hay sugerencia y el resumen
+#   usa la plantilla.
+# - ollama.url y ollama.modelo: dónde escucha Ollama y qué modelo usar. Solo se leen con el proveedor «ollama».
 smartkash:
   ia:
     proveedor: ${SMARTKASH_IA_PROVEEDOR:simulado}
     consentimiento: ${SMARTKASH_IA_CONSENTIMIENTO:denegado}
     sugerencias-diarias: ${SMARTKASH_IA_SUGERENCIAS_DIARIAS:30}
     tiempo-maximo: ${SMARTKASH_IA_TIEMPO_MAXIMO:3s}
+    ollama:
+      url: ${SMARTKASH_IA_OLLAMA_URL:http://localhost:11434}
+      modelo: ${SMARTKASH_IA_OLLAMA_MODELO:qwen2.5:3b}

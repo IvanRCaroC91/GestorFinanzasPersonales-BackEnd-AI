@@ -7,24 +7,13 @@ import com.smartkash.finanzas.asistente.dominio.HechosDelMes;
 import com.smartkash.finanzas.asistente.dominio.OrigenDeResumen;
 import com.smartkash.finanzas.asistente.dominio.Resumen;
 import com.smartkash.finanzas.asistente.puertos.RedactorDeResumen;
-import com.smartkash.finanzas.informes.dominio.CifrasDelMes;
-import com.smartkash.finanzas.informes.dominio.EjecucionDelMes;
-import com.smartkash.finanzas.informes.dominio.GastoDeCategoria;
-import com.smartkash.finanzas.informes.dominio.LineaDeCategoria;
-import com.smartkash.finanzas.informes.dominio.MesDeEvolucion;
-import com.smartkash.finanzas.informes.puertos.LecturaDeInformes;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -43,7 +32,7 @@ class ResumenDelMesTest {
     private static final UUID RESTAURANTES = UUID.randomUUID();
     private static final UUID MERCADO = UUID.randomUUID();
 
-    private final LecturaFalsa lectura = new LecturaFalsa();
+    private final LecturaDeInformesFalsa lectura = new LecturaDeInformesFalsa();
     private final AtomicInteger llamadas = new AtomicInteger();
 
     /**
@@ -125,7 +114,7 @@ class ResumenDelMesTest {
 
     @Test
     void un_mes_sin_movimientos_no_tiene_categorias_destacadas_ni_variacion() {
-        LecturaFalsa vacia = new LecturaFalsa();
+        LecturaDeInformesFalsa vacia = new LecturaDeInformesFalsa();
         for (int i = 3; i >= 0; i--) {
             vacia.mes(MES.minusMonths(i), "0", "0");
         }
@@ -150,50 +139,5 @@ class ResumenDelMesTest {
             llamadas.incrementAndGet();
             return redactor.redactar(hechos);
         };
-    }
-
-    /** Lecturas de informes en memoria, de un solo usuario. */
-    private static final class LecturaFalsa implements LecturaDeInformes {
-
-        private final Map<YearMonth, MesDeEvolucion> meses = new HashMap<>();
-        private final Map<YearMonth, List<GastoDeCategoria>> gastos = new HashMap<>();
-
-        void mes(YearMonth mes, String ingresos, String gastosDelMes) {
-            meses.put(mes, new MesDeEvolucion(mes, new BigDecimal(ingresos), new BigDecimal(gastosDelMes), false));
-        }
-
-        void gasto(YearMonth mes, UUID categoria, String nombre, String total) {
-            gastos.computeIfAbsent(mes, clave -> new ArrayList<>())
-                    .add(new GastoDeCategoria(categoria, nombre, null, null, new BigDecimal(total), 1, null));
-        }
-
-        @Override
-        public List<MesDeEvolucion> evolucion(UUID usuarioId, YearMonth desde, YearMonth hasta) {
-            List<MesDeEvolucion> resultado = new ArrayList<>();
-            for (YearMonth mes = desde; !mes.isAfter(hasta); mes = mes.plusMonths(1)) {
-                resultado.add(meses.getOrDefault(mes, new MesDeEvolucion(mes, BigDecimal.ZERO, BigDecimal.ZERO, true)));
-            }
-            return resultado;
-        }
-
-        @Override
-        public List<GastoDeCategoria> gastoPorCategoria(UUID usuarioId, YearMonth mes, boolean incluirVacias) {
-            return gastos.getOrDefault(mes, List.of());
-        }
-
-        @Override
-        public EjecucionDelMes ejecucionDelMes(UUID usuarioId, YearMonth mes) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<LineaDeCategoria> lineasDeCategoria(UUID usuarioId, UUID categoriaId, YearMonth mes) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public CifrasDelMes cifrasDelMes(UUID usuarioId, YearMonth mes) {
-            throw new UnsupportedOperationException();
-        }
     }
 }
