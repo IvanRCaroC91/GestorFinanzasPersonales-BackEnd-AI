@@ -26,8 +26,10 @@ public final class RedactorOllama implements RedactorDeResumen {
             Redactas el resumen mensual de las finanzas personales de una persona en Colombia.
             Responde solo en español de Colombia, tuteando, en un párrafo de tres a cinco frases, sin títulos ni listas.
             Los importes están en pesos colombianos; escríbelos exactamente como los recibes, por ejemplo $134.000.
-            No calcules, no sumes, no restes ni redondees cifras nuevas: usa únicamente los números que recibes.
-            No escribas ningún otro número, ni fechas en números. No des consejos financieros.""";
+            Solo puedes escribir las cifras que aparecen literalmente en los hechos, copiadas tal cual.
+            Está prohibido escribir porcentajes, proporciones, totales, diferencias o cualquier otra cifra que no venga literalmente en los hechos, aunque puedas calcularla.
+            Si un porcentaje aparece en los hechos, cópialo igual; si no aparece, no escribas ninguno.
+            No escribas fechas en números. No des consejos financieros.""";
 
     private final ChatModel modelo;
 
