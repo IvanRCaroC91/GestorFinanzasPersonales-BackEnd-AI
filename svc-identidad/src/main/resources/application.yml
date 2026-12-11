@@ -1,4 +1,8 @@
 server:
+  # Puerto propio del servicio. El 8080 queda para el gateway; cada servicio tiene el suyo para
+  # poder arrancarlos todos a la vez en el mismo equipo. Se puede cambiar con una variable.
+  port: ${IDENTIDAD_PUERTO:8081}
+
   # La dirección IP de quien llama es siempre la de la conexión directa. Spring Boot podría
   # empezar a creerse las cabeceras de proxy (X-Forwarded-For) por su cuenta al detectar
   # ciertas plataformas en la nube; aquí se prohíbe. Cualquiera puede escribir esas cabeceras,
