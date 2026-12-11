@@ -1,0 +1,25 @@
+# Archivos que Docker puede leer al construir las imágenes.
+#
+# Es una lista blanca: primero se excluye TODO y después se permite solo lo necesario. Así
+# el .env, las claves y cualquier archivo nuevo que aparezca en el repositorio nunca entran en
+# una imagen por descuido. Al añadir la imagen de otro servicio, permite aquí sus carpetas.
+
+*
+
+!.mvn/
+!mvnw
+!pom.xml
+!nucleo-financiero/
+!nucleo-web/
+!svc-identidad/
+!svc-finanzas/pom.xml
+!eureka/pom.xml
+!infra/docker/
+
+# Aunque estén dentro de una carpeta permitida, esto nunca entra: resultados de compilaciones
+# anteriores, variables de entorno y claves.
+**/target/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

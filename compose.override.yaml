@@ -1,0 +1,18 @@
+# SOLO PARA DESARROLLO LOCAL Y TEMPORAL.
+#
+# Docker Compose lee este archivo automáticamente junto con compose.yaml y suma su contenido.
+#
+# Por qué existe: en el diseño de la ejecución local solo el contenedor "web" publica un
+# puerto, y ningún servicio se puede llamar directamente desde fuera. Pero "web" y el gateway
+# todavía no existen, así que sin esto no habría forma de probar identidad con Postman.
+#
+# Qué hace: publica el puerto 8081 de identidad solo en 127.0.0.1, es decir, accesible desde
+# este equipo y nunca desde la red.
+#
+# Cuándo se borra: cuando existan el gateway y "web". A partir de entonces las peticiones
+# entrarán por ellos.
+
+services:
+  svc-identidad:
+    ports:
+      - "127.0.0.1:8081:8081"

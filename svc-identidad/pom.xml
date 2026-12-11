@@ -100,6 +100,15 @@
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
 
+        <!-- Actuator: anade la ruta /actuator/health, que responde si el servicio esta sano.
+             Docker la consulta cada pocos segundos (HEALTHCHECK) para saber si el contenedor
+             funciona. Solo se expone esa ruta y sin detalles (ver application.yml). La
+             version la fija Spring Boot. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

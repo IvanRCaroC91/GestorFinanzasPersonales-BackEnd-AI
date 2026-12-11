@@ -15,7 +15,29 @@ Las pruebas de integración arrancan PostgreSQL y Mailpit en Docker con Testcont
 necesitan Docker Desktop abierto. No hace falta ningún archivo `.env` ni ninguna clave: las
 pruebas generan las suyas.
 
-## Arranque local del servicio de identidad
+## Arranque con Docker (recomendado)
+
+Todo corre en contenedores: PostgreSQL, Mailpit y el servicio de identidad. Necesitas Docker
+Desktop abierto, el archivo `.env` (ver el paso 2 de la sección siguiente) y la clave de firma
+(paso 1). No hace falta Java en tu equipo para arrancar.
+
+    docker compose up -d --build
+
+- `docker compose ps` muestra el estado; identidad está lista cuando pone `(healthy)`.
+- `docker compose logs -f svc-identidad` muestra su log.
+- `docker compose down` lo para todo (añade `-v` para borrar también la base de datos).
+
+El servicio queda en `http://localhost:8081`. Ese puerto lo publica `compose.override.yaml`
+**de forma temporal**: en el diseño final solo el contenedor `web` publica un puerto, y el
+archivo se borrará cuando existan el gateway y `web`. Mientras no exista Eureka en Docker, el
+log de identidad mostrará avisos de que no puede registrarse; no impiden que funcione.
+
+La imagen se construye con `svc-identidad/Dockerfile`: compila con el JDK 25 y ejecuta en
+una imagen Distroless de Java 25, con un usuario sin privilegios, sistema de archivos de solo
+lectura y como mucho 512 MB de memoria. La clave de firma se monta como secreto de solo
+lectura y nunca se copia en la imagen.
+
+## Arranque local del servicio de identidad (sin Docker)
 
 > El archivo `compose.yaml` y la carpeta `infra/` son **solo para desarrollo local**. No sirven
 > para desplegar: la base de datos queda en un contenedor de tu equipo, sin copias de seguridad
@@ -50,7 +72,8 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    Si falta alguna, el servicio no arranca y el error dice cuál. Las credenciales de Eureka
    viven solo en tu `.env`: nunca se escriben en el repositorio.
 
-3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d`
+3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d postgres mailpit`
+   (solo esos dos: sin nombres, compose arrancaría también identidad en el puerto 8081).
    La primera vez se crean la base `identidad` y sus dos usuarios: el que crea las tablas y
    el que usa el servicio, que solo puede leer y escribir datos.
 

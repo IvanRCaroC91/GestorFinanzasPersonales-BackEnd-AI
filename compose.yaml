@@ -1,13 +1,25 @@
 # SOLO PARA DESARROLLO LOCAL. No usar este archivo para desplegar.
 #
-# Levanta un PostgreSQL 18 y un buzón de correo de pruebas (Mailpit) en tu equipo para
-# arrancar los servicios fuera de las pruebas.
+# Levanta en tu equipo un PostgreSQL 18, un buzón de correo de pruebas (Mailpit) y el
+# servicio de identidad, cada uno en su contenedor.
 # No contiene ninguna contraseña: todas se leen del archivo .env, que no se sube al
 # repositorio. Copia .env.ejemplo como .env y cambia los valores antes de arrancar.
 #
-#   Arrancar:           docker compose up -d
-#   Parar:              docker compose down
-#   Parar y borrar BD:  docker compose down -v
+#   Arrancar todo:                    docker compose up -d --build
+#   Solo base de datos y correo:      docker compose up -d postgres mailpit
+#   Ver el estado y la salud:         docker compose ps
+#   Ver el log de identidad:          docker compose logs -f svc-identidad
+#   Parar:                            docker compose down
+#   Parar y borrar BD:                docker compose down -v
+#
+# Redes (como en el diseño de la ejecución local):
+#   backend: interna, sin salida a internet. Los servicios y la base de datos hablan por aquí;
+#            la base de datos nunca sale de esta red.
+#   salida:  solo para los contenedores que hablan con el exterior. Identidad la usa para el
+#            correo.
+#
+# compose.override.yaml, que Docker Compose lee solo, publica de forma TEMPORAL el puerto de
+# identidad para probarlo con Postman mientras no exista el gateway.
 
 name: smartkash-local
 
@@ -42,6 +54,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+    networks:
+      # "default" mantiene el puerto 5433 abierto en tu equipo, para conectar desde el IDE y
+      # para arrancar servicios fuera de Docker. Los contenedores la buscan por "backend".
+      - default
+      - backend
 
   # Servidor de correo para desarrollo: acepta todos los correos por SMTP y no entrega
   # ninguno; los guarda y los enseña en http://localhost:8025, donde se puede abrir el
@@ -52,6 +69,70 @@ services:
       # Solo accesibles desde este equipo: SMTP (lo usa el servicio) y la página web.
       - "127.0.0.1:${MAILPIT_PUERTO_SMTP:-1025}:1025"
       - "127.0.0.1:${MAILPIT_PUERTO_WEB:-8025}:8025"
+    networks:
+      # Mailpit hace de servidor de correo externo: identidad llega a él por la red "salida".
+      - salida
+
+  # Servicio de identidad: registro, verificación del correo e inicio de sesión.
+  # La imagen se construye con svc-identidad/Dockerfile.
+  svc-identidad:
+    build:
+      context: .
+      dockerfile: svc-identidad/Dockerfile
+    image: smartkash/svc-identidad:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    # Solo recibe sus propias variables. Las direcciones de la base de datos y del correo son
+    # los nombres de los contenedores, no 127.0.0.1: dentro de Docker, "127.0.0.1" es el
+    # propio contenedor.
+    environment:
+      IDENTIDAD_BD_URL: jdbc:postgresql://postgres:5432/identidad
+      IDENTIDAD_BD_USUARIO: ${IDENTIDAD_BD_USUARIO:?Falta IDENTIDAD_BD_USUARIO en .env}
+      IDENTIDAD_BD_CONTRASENA: ${IDENTIDAD_BD_CONTRASENA:?Falta IDENTIDAD_BD_CONTRASENA en .env}
+      IDENTIDAD_BD_MIGRADOR_USUARIO: ${IDENTIDAD_BD_MIGRADOR_USUARIO:?Falta IDENTIDAD_BD_MIGRADOR_USUARIO en .env}
+      IDENTIDAD_BD_MIGRADOR_CONTRASENA: ${IDENTIDAD_BD_MIGRADOR_CONTRASENA:?Falta IDENTIDAD_BD_MIGRADOR_CONTRASENA en .env}
+      # La clave de firma llega como secreto (ver "secrets" al final) y se lee de esta ruta.
+      IDENTIDAD_CLAVE_FIRMA_RUTA: /run/secrets/clave_firma_identidad
+      IDENTIDAD_TOKEN_EMISOR: ${IDENTIDAD_TOKEN_EMISOR:?Falta IDENTIDAD_TOKEN_EMISOR en .env}
+      IDENTIDAD_SMTP_HOST: mailpit
+      IDENTIDAD_SMTP_PUERTO: "1025"
+      IDENTIDAD_CORREO_REMITENTE: ${IDENTIDAD_CORREO_REMITENTE:?Falta IDENTIDAD_CORREO_REMITENTE en .env}
+      IDENTIDAD_ENLACE_BASE: ${IDENTIDAD_ENLACE_BASE:?Falta IDENTIDAD_ENLACE_BASE en .env}
+      EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
+      EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+      EUREKA_HOST: eureka
+    secrets:
+      - clave_firma_identidad
+    networks:
+      - backend
+      - salida
+    # Endurecimiento del contenedor:
+    #   mem_limit: como mucho 512 MB de memoria; Java usa el 75 % para sus objetos.
+    #   read_only: nadie puede escribir en los archivos del contenedor, salvo en /tmp, que vive
+    #              en memoria y se borra al parar (Tomcat guarda ahí archivos temporales).
+    #   cap_drop y no-new-privileges: el proceso no puede ganar permisos de administrador.
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  backend:
+    internal: true
+  salida: {}
+
+# Secretos: archivos de tu equipo que Docker monta, solo para lectura, en /run/secrets/ del
+# contenedor que los pide. No se copian en la imagen.
+secrets:
+  clave_firma_identidad:
+    file: ${IDENTIDAD_CLAVE_FIRMA_RUTA:?Falta IDENTIDAD_CLAVE_FIRMA_RUTA en .env}
 
 volumes:
   datos-postgres:

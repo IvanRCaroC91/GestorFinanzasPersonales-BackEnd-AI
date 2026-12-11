@@ -104,6 +104,32 @@ class SeguridadDelServicioTest extends PruebaConContenedores {
         assertThat(comprobado.getHeaders()).containsEntry("kid", publicada.getKeyID());
     }
 
+    /**
+     * La ruta de salud responde sin token, para que Docker pueda preguntar cada pocos segundos
+     * si el servicio está vivo. Solo dice el estado general: no enseña los componentes
+     * internos (base de datos, disco...) ni sus detalles, que darían pistas a un atacante.
+     */
+    @Test
+    void la_salud_del_servicio_es_publica_y_sin_detalles() throws Exception {
+        MockHttpServletResponse respuesta = mvc.perform(get("/actuator/health"))
+                .andReturn().getResponse();
+
+        assertThat(respuesta.getStatus()).isEqualTo(200);
+        String cuerpo = respuesta.getContentAsString(StandardCharsets.UTF_8);
+        assertThat(cuerpo).contains("\"status\":\"UP\"");
+        assertThat(cuerpo).doesNotContain("components").doesNotContain("details");
+    }
+
+    /**
+     * El resto de rutas de Actuator no son públicas: la lista de rutas y las variables del
+     * entorno, por ejemplo, exigen token como cualquier otra ruta.
+     */
+    @Test
+    void las_demas_rutas_de_actuator_exigen_token() throws Exception {
+        assertThat(mvc.perform(get("/actuator")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        assertThat(mvc.perform(get("/actuator/env")).andReturn().getResponse().getStatus()).isEqualTo(401);
+    }
+
     /** Cualquier otra ruta exige token y responde con el 401 estándar del servicio. */
     @Test
     void cualquier_otra_ruta_exige_token() throws Exception {

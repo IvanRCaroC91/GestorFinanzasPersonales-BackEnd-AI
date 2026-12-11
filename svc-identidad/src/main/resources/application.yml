@@ -70,6 +70,25 @@ eureka:
     service-url:
       defaultZone: http://${EUREKA_USUARIO}:${EUREKA_CONTRASENA}@${EUREKA_HOST:localhost}:8761/eureka/
 
+# Actuator: rutas de gestión del servicio. Solo se publica la de salud (/actuator/health), que
+# Docker consulta para saber si el contenedor está vivo. Responde únicamente el estado general
+# ("UP" o "DOWN"), sin enseñar qué componentes hay dentro ni sus detalles.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: never
+      show-details: never
+  health:
+    # El servidor de correo no cuenta para la salud. Si se cae, el servicio sigue atendiendo
+    # inicios de sesión y solo fallan los envíos de correo; marcarlo como caído haría que
+    # Docker lo diera por muerto sin motivo.
+    mail:
+      enabled: false
+
 identidad:
   # Correos que envía el servicio. Sin remitente el servicio no arranca.
   correo:

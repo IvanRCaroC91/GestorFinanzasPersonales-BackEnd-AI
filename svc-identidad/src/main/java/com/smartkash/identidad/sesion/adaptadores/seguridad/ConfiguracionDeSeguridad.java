@@ -39,8 +39,9 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
  *
  * <p>Decisiones:</p>
  * <ul>
- *   <li><b>Rutas públicas:</b> registro, inicio de sesión, verificación del correo y claves
- *       públicas, cada una solo con su método. Todo lo demás exige token.</li>
+ *   <li><b>Rutas públicas:</b> registro, inicio de sesión, verificación del correo, claves
+ *       públicas y salud del servicio, cada una solo con su método. Todo lo demás exige
+ *       token.</li>
  *   <li><b>En las rutas públicas se ignora la cabecera de autorización.</b> Si no, un token
  *       caducado que el navegador siga enviando impediría volver a iniciar sesión.</li>
  *   <li><b>Sin sesión de servidor:</b> cada petición se valida sola con su token; el servidor
@@ -68,7 +69,10 @@ class ConfiguracionDeSeguridad {
             pathPattern(HttpMethod.POST, "/api/v1/auth/registro"),
             pathPattern(HttpMethod.POST, "/api/v1/auth/inicio-sesion"),
             pathPattern(HttpMethod.POST, "/api/v1/auth/verificacion-correo"),
-            pathPattern(HttpMethod.GET, "/.well-known/jwks.json"));
+            pathPattern(HttpMethod.GET, "/.well-known/jwks.json"),
+            // Salud del servicio: la consulta Docker para saber si el contenedor está vivo.
+            // Solo devuelve el estado general, sin detalles (ver application.yml).
+            pathPattern(HttpMethod.GET, "/actuator/health"));
 
     /**
      * Mayor tamaño de cuerpo admitido: 16 KiB. El mayor cuerpo válido del servicio (el del
