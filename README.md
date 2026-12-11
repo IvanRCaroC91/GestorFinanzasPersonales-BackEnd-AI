@@ -40,7 +40,8 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    |---|---|
    | `IDENTIDAD_BD_*` | Conexión a la base de datos y usuarios. |
    | `IDENTIDAD_CLAVE_FIRMA_RUTA` | Ruta del archivo `firma.pem` del paso 1. |
-   | `IDENTIDAD_TOKEN_EMISOR` | Quién emite los tokens (`iss`), por ejemplo `http://localhost:8080`. |
+   | `IDENTIDAD_PUERTO` | Puerto del servicio. Por defecto `8081`; el `8080` queda para el gateway. |
+   | `IDENTIDAD_TOKEN_EMISOR` | Quién emite los tokens (`iss`), por ejemplo `http://localhost:8081`. |
    | `IDENTIDAD_SMTP_HOST`, `IDENTIDAD_SMTP_PUERTO` | Servidor de correo: el Mailpit local (`127.0.0.1`, `1025`). |
    | `IDENTIDAD_CORREO_REMITENTE` | Dirección que aparece como remitente. |
    | `IDENTIDAD_ENLACE_BASE` | Dirección de la web a la que apunta el enlace de verificación. |
@@ -63,7 +64,9 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
 
 5. **Arranca el servicio:** `./infra/local/arrancar-identidad.ps1`
-   Queda escuchando en `http://localhost:8080`. Se detiene con `Ctrl + C`. El script carga
+   Ábrelo desde PowerShell, no desde Git Bash: es un script de PowerShell. Queda escuchando en
+   `http://localhost:8081`. Se detiene con `Ctrl + C`. Si el puerto ya está ocupado (por ejemplo,
+   porque el servicio sigue arrancado en otra ventana), el script lo dice y no arranca. El script carga
    también las variables `EUREKA_*`, con las que el servicio se registra en Eureka.
 
    Para comprobar que identidad aparece registrada (puede tardar unos segundos tras arrancar,
@@ -92,6 +95,20 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
 
 Para parar los contenedores: `docker compose down`. Para borrar la base de datos y empezar de
 cero (por ejemplo, si cambias las contraseñas de `.env`): `docker compose down -v`.
+
+## Puertos en local
+
+Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que choquen.
+
+| Pieza | Puerto |
+|---|---|
+| gateway (aún no existe) | `8080` |
+| `svc-identidad` | `8081` (variable `IDENTIDAD_PUERTO`) |
+| `svc-finanzas` | `8082` (variable `FINANZAS_PUERTO`) |
+| `eureka` | `8761` |
+| PostgreSQL del contenedor | `5433` (variable `POSTGRES_PUERTO_LOCAL`) |
+| Mailpit: SMTP y página web | `1025` y `8025` |
+| Frontend (Vite) | `5173` |
 
 ## Rutas del servicio de identidad
 

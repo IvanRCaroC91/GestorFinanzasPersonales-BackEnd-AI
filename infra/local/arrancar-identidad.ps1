@@ -7,7 +7,10 @@
 #   2. Pone las variables IDENTIDAD_* y EUREKA_* solo en esta ventana de PowerShell (no
 #      quedan guardadas en el sistema). Las EUREKA_* son las credenciales con las que el
 #      servicio se registra en el servidor de descubrimiento.
-#   3. Empaqueta el servicio sin ejecutar las pruebas y lo arranca en el puerto 8080.
+#   3. Comprueba que el puerto del servicio esta libre. Si otro programa lo usa (lo normal es
+#      que el servicio ya este arrancado en otra ventana), se detiene y dice cual es.
+#   4. Empaqueta el servicio sin ejecutar las pruebas y lo arranca en su puerto: 8081, o el
+#      de IDENTIDAD_PUERTO si esta en .env. El 8080 queda reservado para el gateway.
 #
 # Si Eureka no esta arrancado, el servicio arranca igualmente: escribe avisos en el log y
 # reintenta el registro en segundo plano.
@@ -44,6 +47,22 @@ foreach ($linea in Get-Content $archivoEnv -Encoding UTF8) {
         }
         Set-Item -Path "Env:$nombre" -Value $valor
     }
+}
+
+# Puerto en el que arrancara el servicio: el de .env o, si no esta, el mismo valor por defecto
+# que fija application.yml.
+$puerto = if ($env:IDENTIDAD_PUERTO) { [int]$env:IDENTIDAD_PUERTO } else { 8081 }
+
+# Si el puerto ya esta ocupado, Spring Boot compilaria, arrancaria a medias y terminaria con un
+# error largo. Se comprueba antes, para avisar al momento y decir que programa lo ocupa.
+$ocupado = Get-NetTCPConnection -LocalPort $puerto -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($null -ne $ocupado) {
+    $proceso = Get-Process -Id $ocupado.OwningProcess -ErrorAction SilentlyContinue
+    $nombre = if ($proceso) { $proceso.ProcessName } else { 'desconocido' }
+    Write-Error ("El puerto $puerto ya esta en uso por el proceso '$nombre' (PID $($ocupado.OwningProcess)). " +
+        "Si es el servicio de identidad, ya esta arrancado: usalo o detenlo con Ctrl + C en su " +
+        "ventana (o con: Stop-Process -Id $($ocupado.OwningProcess)) antes de volver a arrancarlo.")
 }
 
 Push-Location $raiz
