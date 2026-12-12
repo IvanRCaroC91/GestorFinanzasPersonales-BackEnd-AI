@@ -1,7 +1,7 @@
 # SOLO PARA DESARROLLO LOCAL. No usar este archivo para desplegar.
 #
-# Levanta en tu equipo un PostgreSQL 18, un buzón de correo de pruebas (Mailpit) y el servidor
-# de descubrimiento (Eureka), para arrancar los servicios fuera de las pruebas.
+# Levanta en tu equipo un PostgreSQL 18, un buzón de correo de pruebas (Mailpit), el servidor de
+# descubrimiento (Eureka) y los servicios de identidad y de finanzas.
 # No contiene ninguna contraseña: todas se leen del archivo .env, que no se sube al
 # repositorio. Copia .env.ejemplo como .env y cambia los valores antes de arrancar.
 #
@@ -10,6 +10,18 @@
 #   Parar y borrar BD:  docker compose down -v
 
 name: smartkash-local
+
+# Protecciones comunes a todos los servicios propios; cada uno las incorpora con "<<".
+x-servicio-protegido: &servicio-protegido
+  # El contenedor no puede modificar sus archivos, salvo una carpeta temporal en memoria, ni
+  # conseguir más permisos de los que tiene.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
 
 services:
   postgres:
@@ -57,6 +69,7 @@ services:
   # construye con el Dockerfile de la raíz. Tras cambiar el código hay que reconstruirla:
   #   docker compose up -d --build eureka
   eureka:
+    <<: *servicio-protegido
     build:
       context: .
       args:
@@ -71,15 +84,102 @@ services:
       # Solo accesible desde este equipo. Se publica para que también puedan registrarse los
       # servicios que se arrancan fuera de Docker mientras se programa.
       - "127.0.0.1:8761:8761"
-    # El contenedor no puede modificar sus archivos, salvo una carpeta temporal en memoria, ni
-    # conseguir más permisos de los que tiene.
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
+
+  # Servicio de identidad: registro, verificación del correo, inicio de sesión y tokens.
+  # Tras cambiar el código:   docker compose up -d --build svc-identidad
+  svc-identidad:
+    <<: *servicio-protegido
+    build:
+      context: .
+      args:
+        MODULO: svc-identidad
+    image: smartkash/svc-identidad:local
+    depends_on:
+      # Espera a que PostgreSQL acepte conexiones: sin base de datos el servicio no arranca.
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      # Eureka no es imprescindible: si tarda, el servicio reintenta el registro.
+      eureka:
+        condition: service_started
+    environment:
+      # Dentro de Docker cada contenedor llega a los demás por su nombre y por su puerto interno.
+      # Por eso estas direcciones no se toman del .env, que tiene las que valen fuera de Docker.
+      IDENTIDAD_BD_URL: jdbc:postgresql://postgres:5432/identidad
+      IDENTIDAD_SMTP_HOST: mailpit
+      IDENTIDAD_SMTP_PUERTO: 1025
+      EUREKA_HOST: eureka
+      # Ruta de la clave dentro del contenedor (ver "secrets").
+      IDENTIDAD_CLAVE_FIRMA_RUTA: /run/secrets/clave_firma
+      IDENTIDAD_BD_USUARIO: ${IDENTIDAD_BD_USUARIO:?Falta IDENTIDAD_BD_USUARIO en .env}
+      IDENTIDAD_BD_CONTRASENA: ${IDENTIDAD_BD_CONTRASENA:?Falta IDENTIDAD_BD_CONTRASENA en .env}
+      IDENTIDAD_BD_MIGRADOR_USUARIO: ${IDENTIDAD_BD_MIGRADOR_USUARIO:?Falta IDENTIDAD_BD_MIGRADOR_USUARIO en .env}
+      IDENTIDAD_BD_MIGRADOR_CONTRASENA: ${IDENTIDAD_BD_MIGRADOR_CONTRASENA:?Falta IDENTIDAD_BD_MIGRADOR_CONTRASENA en .env}
+      IDENTIDAD_TOKEN_EMISOR: ${IDENTIDAD_TOKEN_EMISOR:?Falta IDENTIDAD_TOKEN_EMISOR en .env}
+      IDENTIDAD_CORREO_REMITENTE: ${IDENTIDAD_CORREO_REMITENTE:?Falta IDENTIDAD_CORREO_REMITENTE en .env}
+      IDENTIDAD_ENLACE_BASE: ${IDENTIDAD_ENLACE_BASE:?Falta IDENTIDAD_ENLACE_BASE en .env}
+      EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
+      EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+    secrets:
+      - clave_firma
+    ports:
+      # Solo accesible desde este equipo. Se publica mientras no exista el gateway, que será la
+      # única puerta de entrada.
+      - "127.0.0.1:${IDENTIDAD_PUERTO:-8081}:8081"
+
+  # Servicio de finanzas: cuentas, categorías, movimientos, presupuestos, metas e informes.
+  # Tras cambiar el código:   docker compose up -d --build svc-finanzas
+  svc-finanzas:
+    <<: *servicio-protegido
+    build:
+      context: .
+      args:
+        MODULO: svc-finanzas
+    image: smartkash/svc-finanzas:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # De identidad descarga las claves públicas para comprobar los tokens.
+      svc-identidad:
+        condition: service_started
+      eureka:
+        condition: service_started
+    environment:
+      # Direcciones internas de Docker, como en identidad.
+      FINANZAS_BD_URL: jdbc:postgresql://postgres:5432/finanzas
+      FINANZAS_JWKS_URI: http://svc-identidad:8081/.well-known/jwks.json
+      EUREKA_HOST: eureka
+      FINANZAS_BD_USUARIO: ${FINANZAS_BD_USUARIO:?Falta FINANZAS_BD_USUARIO en .env}
+      FINANZAS_BD_CONTRASENA: ${FINANZAS_BD_CONTRASENA:?Falta FINANZAS_BD_CONTRASENA en .env}
+      FINANZAS_BD_MIGRADOR_USUARIO: ${FINANZAS_BD_MIGRADOR_USUARIO:?Falta FINANZAS_BD_MIGRADOR_USUARIO en .env}
+      FINANZAS_BD_MIGRADOR_CONTRASENA: ${FINANZAS_BD_MIGRADOR_CONTRASENA:?Falta FINANZAS_BD_MIGRADOR_CONTRASENA en .env}
+      # El emisor no es una dirección a la que se llame, sino el texto que debe llevar el token.
+      # Por eso es el mismo dentro y fuera de Docker.
+      FINANZAS_TOKEN_EMISOR: ${FINANZAS_TOKEN_EMISOR:?Falta FINANZAS_TOKEN_EMISOR en .env}
+      EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
+      EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+      # Opcionales. Con FINANZAS_PERFIL=ollama usa el Ollama instalado en este equipo, al que se
+      # llega desde el contenedor con el nombre host.docker.internal.
+      SPRING_PROFILES_ACTIVE: ${FINANZAS_PERFIL:-default}
+      SMARTKASH_IA_OLLAMA_URL: http://host.docker.internal:11434
+      # Las que no tienen valor solo se entregan si están en el .env; si no, vale el de
+      # application.yml.
+      SMARTKASH_IA_CONSENTIMIENTO:
+      SMARTKASH_IA_OLLAMA_MODELO:
+      SMARTKASH_IA_TIEMPO_MAXIMO:
+    extra_hosts:
+      # Docker Desktop ya conoce este nombre; en Linux hay que declararlo.
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Solo accesible desde este equipo, mientras no exista el gateway.
+      - "127.0.0.1:${FINANZAS_PUERTO:-8082}:8082"
+
+# Archivos secretos de este equipo que se entregan a un contenedor, en solo lectura y sin
+# copiarlos a su imagen.
+secrets:
+  clave_firma:
+    file: ${IDENTIDAD_CLAVE_FIRMA_RUTA:?Falta IDENTIDAD_CLAVE_FIRMA_RUTA en .env}
 
 volumes:
   datos-postgres:

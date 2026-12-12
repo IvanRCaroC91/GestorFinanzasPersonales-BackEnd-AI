@@ -18,8 +18,9 @@ pruebas generan las suyas.
 
 ## Arranque rápido
 
-Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25. Todos los comandos se
-lanzan desde la raíz del repositorio y sirven en Windows, Linux y macOS.
+Solo necesitas Docker Desktop abierto: los servicios se compilan y se ejecutan dentro de Docker.
+Java (JDK 25, con `JAVA_HOME` apuntando a él) hace falta únicamente para programar o ejecutar las
+pruebas. Todos los comandos se lanzan desde la raíz del repositorio.
 
 **Solo la primera vez:**
 
@@ -27,18 +28,19 @@ lanzan desde la raíz del repositorio y sirven en Windows, Linux y macOS.
    `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out <ruta-fuera-del-repo>/firma.pem`
 2. Copia `.env.ejemplo` como `.env` y cambia cada `cambiar-esto`. En
    `IDENTIDAD_CLAVE_FIRMA_RUTA` pon la ruta de la clave, con `/` también en Windows.
-3. Instala las librerías compartidas: `./mvnw install -DskipTests`
 
-**Cada vez:** levanta los contenedores (PostgreSQL, Mailpit y Eureka) y arranca cada servicio en
-su propia terminal.
+**Cada vez:** un solo comando levanta PostgreSQL, Mailpit, Eureka, identidad y finanzas.
 
     docker compose up -d
-    ./mvnw -pl svc-identidad spring-boot:run
-    ./mvnw -pl svc-finanzas spring-boot:run
 
-Cada pieza está lista cuando aparece `Started ...Application`. Se detiene con `Ctrl + C`, y los
-contenedores con `docker compose down`. Para comprobar que identidad funciona, abre
-`http://localhost:8081/.well-known/jwks.json`: debe mostrar las claves públicas.
+La primera vez tarda varios minutos, porque construye las imágenes. Después, los servicios
+responden en cuestión de un minuto. Para comprobarlo, abre
+`http://localhost:8081/.well-known/jwks.json` (identidad), que debe mostrar las claves públicas.
+Si algo no responde, mira sus mensajes con `docker compose logs -f svc-identidad` (o
+`svc-finanzas`). Para detenerlo todo: `docker compose down`.
+
+`docker compose up -d` usa las imágenes ya construidas. Si cambia el código (por ejemplo, tras un
+`git pull`), reconstrúyelas con `docker compose up -d --build`.
 
 Las secciones siguientes explican cada paso con detalle.
 
@@ -83,10 +85,11 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    - No pongas comillas alrededor de los valores: formarían parte del valor.
    - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
-3. **Levanta PostgreSQL 18, Mailpit y Eureka:** `docker compose up -d`
+3. **Levanta los contenedores** (PostgreSQL 18, Mailpit, Eureka, identidad y finanzas): `docker compose up -d`
    La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
    que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos. También se
-   construye la imagen de Eureka, que tarda más porque descarga las librerías.
+   construyen las imágenes de Eureka y de los dos servicios, que tarda más porque descarga las librerías.
+   Si la descarga falla por un corte de red, repite el comando.
 
 4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Todas sus rutas
    piden el usuario y la contraseña de tu `.env`, y su panel web está desactivado. Es opcional:
@@ -99,23 +102,22 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
        docker compose stop eureka
        ./mvnw -pl eureka spring-boot:run
 
-5. **Arranca el servicio**, desde la raíz del repositorio. Los mismos comandos sirven en
-   Windows, Linux y macOS. La primera vez, y cada vez que cambien `nucleo-financiero` o
-   `nucleo-web`, instala las librerías compartidas en tu Maven local:
+5. **Identidad** queda escuchando en `http://localhost:8081`, accesible solo desde tu equipo. Recibe
+   la clave de firma como un archivo de solo lectura; nunca se copia a la imagen. En Linux, el
+   servicio se ejecuta con un usuario sin privilegios (número 65532) que debe poder leer ese
+   archivo.
 
-       ./mvnw install -DskipTests
+   Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-identidad`.
 
-   Después, para arrancarlo basta con:
+   **Mientras programas** es más cómodo arrancarlo con Maven, sin construir la imagen. Para antes el
+   contenedor, porque usan el mismo puerto:
 
+       docker compose stop svc-identidad
        ./mvnw -pl svc-identidad spring-boot:run
 
-   Queda escuchando en `http://localhost:8081` y se detiene con `Ctrl + C`. Si el puerto ya está
-   ocupado (por ejemplo, porque el servicio sigue arrancado en otra ventana), termina con el
-   error `Port 8081 was already in use`. Las variables `EUREKA_*` del `.env` son las
-   credenciales con las que se registra en Eureka.
-
-   También se puede arrancar el archivo empaquetado, siempre desde la raíz:
-   `java -jar svc-identidad/target/svc-identidad-0.1.0-SNAPSHOT.jar`.
+   Maven necesita las librerías compartidas en tu equipo: ejecuta `./mvnw install -DskipTests` la
+   primera vez y cada vez que cambien `nucleo-financiero` o `nucleo-web`. Si el puerto está ocupado,
+   termina con el error `Port 8081 was already in use`.
 
    Para comprobar que identidad aparece registrada (puede tardar unos segundos tras arrancar,
    a veces hasta un minuto), pide su ficha a Eureka. Escribe solo el usuario: `curl` pedirá la contraseña sin mostrarla
@@ -146,17 +148,22 @@ cero (por ejemplo, si cambias las contraseñas de `.env`): `docker compose down 
 
 ## Arranque local del servicio de finanzas
 
-Usa los mismos contenedores y el mismo `.env` (variables `FINANZAS_*` y `EUREKA_*`). Desde la
-raíz del repositorio, en otra terminal (con las librerías compartidas ya instaladas, como se
-explica en el arranque de identidad):
+`docker compose up -d` también lo arranca, con las variables `FINANZAS_*` y `EUREKA_*` del mismo
+`.env`. Queda escuchando en `http://localhost:8082`, accesible solo desde tu equipo. Para usar sus
+rutas, identidad también debe estar arrancado: emite los tokens de acceso y publica las claves con
+las que finanzas los comprueba.
 
+Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-finanzas`.
+
+**Mientras programas**, arráncalo con Maven (con las librerías compartidas ya instaladas, como se
+explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
+
+    docker compose stop svc-finanzas
     ./mvnw -pl svc-finanzas spring-boot:run
 
-Queda escuchando en `http://localhost:8082`. Para usar sus rutas, identidad también debe estar
-arrancado: emite los tokens de acceso y publica las claves con las que finanzas los comprueba.
-
-Para usar un modelo local con Ollama, añade `-Dspring-boot.run.profiles=ollama` al final del
-comando.
+**Para usar un modelo local con Ollama**, instalado en tu equipo:
+- En Docker, pon `FINANZAS_PERFIL=ollama` en el `.env` y ejecuta `docker compose up -d`.
+- Con Maven, añade `-Dspring-boot.run.profiles=ollama` al final del comando.
 
 ## Puertos en local
 
