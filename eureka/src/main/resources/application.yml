@@ -11,6 +11,14 @@ spring:
     # Nombre con el que este servicio se conoce a sí mismo.
     name: eureka
 
+  # Solo para el desarrollo local: lee el archivo .env de la carpeta desde la que se arranca
+  # (la raíz del repositorio), así se arranca igual en cualquier sistema operativo con
+  # "java -jar", sin scripts. "[.properties]" indica que el archivo tiene el formato NOMBRE=valor.
+  # "optional:" permite arrancar sin él: en las pruebas y en producción las variables llegan del
+  # entorno, que además manda sobre lo que diga el archivo.
+  config:
+    import: optional:file:.env[.properties]
+
   # Credenciales con las que los demás servicios se registran y consultan. Llegan por variables
   # de entorno y no tienen valor por defecto: si falta alguna, el servicio no arranca y el error
   # nombra la variable. Así no hay contraseñas escritas en el repositorio ni un valor «de fábrica»

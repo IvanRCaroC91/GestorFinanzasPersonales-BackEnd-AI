@@ -7,6 +7,7 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 - `nucleo-web`: errores RFC 9457 e idempotencia.
 - `eureka`: servidor de descubrimiento privado, donde los servicios se registran por su nombre.
 - `svc-identidad`: registro, verificación del correo, inicio de sesión y tokens de acceso.
+- `svc-finanzas`: cuentas, categorías, movimientos, presupuestos, metas e informes.
 
 ## Compilar
 ./mvnw verify
@@ -50,7 +51,7 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    Si falta alguna, el servicio no arranca y el error dice cuál. Las credenciales de Eureka
    viven solo en tu `.env`: nunca se escriben en el repositorio.
 
-   El servicio lee el `.env` por sí mismo con el formato `.properties`, así que:
+   Eureka y los servicios leen el `.env` por sí mismos con el formato `.properties`, así que:
    - Escribe las rutas con `/` también en Windows (`C:/claves/firma.pem`): la barra `\` es un
      carácter especial en ese formato y se perdería.
    - No pongas comillas alrededor de los valores: formarían parte del valor.
@@ -61,10 +62,11 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    el que usa el servicio, que solo puede leer y escribir datos.
 
 4. **Arranca Eureka** (opcional: identidad arranca igualmente sin él y reintenta el registro en
-   segundo plano), en una ventana de PowerShell aparte, con las variables `EUREKA_USUARIO` y
-   `EUREKA_CONTRASENA` de tu `.env` cargadas en esa ventana:
+   segundo plano), en una terminal aparte y desde la raíz del repositorio. Toma
+   `EUREKA_USUARIO` y `EUREKA_CONTRASENA` de tu `.env`:
 
-       ./mvnw -pl eureka spring-boot:run
+       ./mvnw -pl eureka -am package -DskipTests
+       java -jar eureka/target/eureka-0.1.0-SNAPSHOT.jar
 
    Escucha en el puerto `8761` y solo en `127.0.0.1`: no es alcanzable desde otros equipos de
    la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
@@ -109,6 +111,20 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
 
 Para parar los contenedores: `docker compose down`. Para borrar la base de datos y empezar de
 cero (por ejemplo, si cambias las contraseñas de `.env`): `docker compose down -v`.
+
+## Arranque local del servicio de finanzas
+
+Usa los mismos contenedores y el mismo `.env` (variables `FINANZAS_*` y `EUREKA_*`). Desde la
+raíz del repositorio, en otra terminal:
+
+    ./mvnw -pl svc-finanzas -am package -DskipTests
+    java -jar svc-finanzas/target/svc-finanzas-0.1.0-SNAPSHOT.jar
+
+Queda escuchando en `http://localhost:8082`. Para usar sus rutas, identidad también debe estar
+arrancado: emite los tokens de acceso y publica las claves con las que finanzas los comprueba.
+
+Para usar un modelo local con Ollama, añade `--spring.profiles.active=ollama` al final del
+segundo comando.
 
 ## Puertos en local
 
