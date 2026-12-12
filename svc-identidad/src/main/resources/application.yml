@@ -13,6 +13,15 @@ server:
 spring:
   application:
     name: svc-identidad
+
+  # Solo para el desarrollo local: lee el archivo .env de la carpeta desde la que se arranca el
+  # servicio (la raíz del repositorio), así se arranca igual en cualquier sistema operativo con
+  # "java -jar", sin scripts. "[.properties]" indica que el archivo tiene el formato NOMBRE=valor.
+  # "optional:" permite arrancar sin él: en las pruebas y en producción las variables llegan del
+  # entorno, que además manda sobre lo que diga el archivo.
+  config:
+    import: optional:file:.env[.properties]
+
   threads:
     virtual:
       enabled: true

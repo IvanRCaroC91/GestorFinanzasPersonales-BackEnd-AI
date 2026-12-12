@@ -50,6 +50,12 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    Si falta alguna, el servicio no arranca y el error dice cuál. Las credenciales de Eureka
    viven solo en tu `.env`: nunca se escriben en el repositorio.
 
+   El servicio lee el `.env` por sí mismo con el formato `.properties`, así que:
+   - Escribe las rutas con `/` también en Windows (`C:/claves/firma.pem`): la barra `\` es un
+     carácter especial en ese formato y se perdería.
+   - No pongas comillas alrededor de los valores: formarían parte del valor.
+   - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
+
 3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d`
    La primera vez se crean la base `identidad` y sus dos usuarios: el que crea las tablas y
    el que usa el servicio, que solo puede leer y escribir datos.
@@ -63,11 +69,19 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    Escucha en el puerto `8761` y solo en `127.0.0.1`: no es alcanzable desde otros equipos de
    la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
 
-5. **Arranca el servicio:** `./infra/local/arrancar-identidad.ps1`
-   Ábrelo desde PowerShell, no desde Git Bash: es un script de PowerShell. Queda escuchando en
-   `http://localhost:8081`. Se detiene con `Ctrl + C`. Si el puerto ya está ocupado (por ejemplo,
-   porque el servicio sigue arrancado en otra ventana), el script lo dice y no arranca. El script carga
-   también las variables `EUREKA_*`, con las que el servicio se registra en Eureka.
+5. **Arranca el servicio**, desde la raíz del repositorio. Los mismos comandos sirven en
+   Windows (PowerShell o Git Bash), Linux y macOS:
+
+       ./mvnw -pl svc-identidad -am package -DskipTests
+       java -jar svc-identidad/target/svc-identidad-0.1.0-SNAPSHOT.jar
+
+   El primero empaqueta el servicio y las librerías compartidas sin ejecutar las pruebas (para
+   eso está `./mvnw verify`). El segundo lo arranca. Hay que lanzarlo desde la raíz porque el
+   servicio busca el `.env` en la carpeta desde la que se arranca. Queda escuchando en
+   `http://localhost:8081` y se detiene con `Ctrl + C`. Si el puerto ya está ocupado (por
+   ejemplo, porque el servicio sigue arrancado en otra ventana), termina con el error
+   `Port 8081 was already in use`. Las variables `EUREKA_*` del `.env` son las credenciales con
+   las que se registra en Eureka.
 
    Para comprobar que identidad aparece registrada (puede tardar unos segundos tras arrancar,
    a veces hasta un minuto), pide su ficha a Eureka. Escribe solo el usuario: `curl` pedirá la contraseña sin mostrarla
