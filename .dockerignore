@@ -12,7 +12,8 @@
 .idea
 .vscode
 docs
-infra
+infra/postgres
+infra/postman
 compose.yaml
 Dockerfile
 *.md

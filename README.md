@@ -33,11 +33,14 @@ pruebas. Todos los comandos se lanzan desde la raíz del repositorio.
 
     docker compose up -d
 
-La primera vez tarda varios minutos, porque construye las imágenes. Después, los servicios
-responden en cuestión de un minuto. Para comprobarlo, abre
-`http://localhost:8081/.well-known/jwks.json` (identidad), que debe mostrar las claves públicas.
-Si algo no responde, mira sus mensajes con `docker compose logs -f svc-identidad` (o
-`svc-finanzas`). Para detenerlo todo: `docker compose down`.
+La primera vez tarda varios minutos, porque construye las imágenes. Después, cada servicio espera a
+que estén listos los que necesita, y el comando termina cuando ha arrancado el último.
+
+Para comprobarlo, ejecuta `docker compose ps`: Eureka, identidad, finanzas y PostgreSQL deben
+aparecer como `healthy` (sanos). `starting` significa que aún arrancan, y `unhealthy`, que no
+responden o que no llegan a su base de datos; en ese caso mira sus mensajes con
+`docker compose logs -f svc-identidad` (o `svc-finanzas`). Para detenerlo todo:
+`docker compose down`.
 
 `docker compose up -d` usa las imágenes ya construidas. Si cambia el código (por ejemplo, tras un
 `git pull`), reconstrúyelas con `docker compose up -d --build`.
@@ -91,8 +94,8 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    construyen las imágenes de Eureka y de los dos servicios, que tarda más porque descarga las librerías.
    Si la descarga falla por un corte de red, repite el comando.
 
-4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Todas sus rutas
-   piden el usuario y la contraseña de tu `.env`, y su panel web está desactivado. Es opcional:
+4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Sus rutas
+   piden el usuario y la contraseña de tu `.env` (salvo las de salud), y su panel web está desactivado. Es opcional:
    identidad arranca igualmente sin él y reintenta el registro en segundo plano.
 
    Si cambias su código, reconstruye la imagen: `docker compose up -d --build eureka`. Para
@@ -178,6 +181,18 @@ Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que 
 | PostgreSQL del contenedor | `5433` (variable `POSTGRES_PUERTO_LOCAL`) |
 | Mailpit: SMTP y página web | `1025` y `8025` |
 | Frontend (Vite) | `5173` |
+
+## Salud de los servicios
+
+Eureka, identidad y finanzas tienen dos rutas para saber cómo están. Docker las consulta sin
+credenciales, y solo responden el estado (`{"status":"UP"}`):
+
+| Ruta | Qué indica |
+|---|---|
+| `GET /actuator/health/liveness` | El servicio está vivo. |
+| `GET /actuator/health/readiness` | Puede atender peticiones. En identidad y finanzas incluye la base de datos. |
+
+Las demás rutas de supervisión están cerradas.
 
 ## Rutas del servicio de identidad
 

@@ -33,6 +33,24 @@ spring:
       name: ${EUREKA_USUARIO}
       password: ${EUREKA_CONTRASENA}
 
+# Supervisión (Actuator). Solo se publica la salud del servicio, y únicamente con su estado: ni
+# detalles ni componentes, que revelarían datos internos. Docker consulta sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+
 eureka:
   client:
     # Este servidor no se anota a sí mismo en el registro. Eureka está pensado para funcionar en

@@ -83,6 +83,29 @@ eureka:
     service-url:
       defaultZone: http://${EUREKA_USUARIO}:${EUREKA_CONTRASENA}@${EUREKA_HOST:localhost}:8761/eureka/
 
+# Supervisión (Actuator). Solo se publica la salud del servicio, y únicamente con su estado: ni
+# detalles ni componentes, que revelarían datos internos. Docker consulta sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones.
+#   Depende de la base de datos, pero no del correo ni de Eureka: si fallan, el servicio sigue
+#   siendo útil y no debe darse por enfermo.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
 identidad:
   # Correos que envía el servicio. Sin remitente el servicio no arranca.
   correo:

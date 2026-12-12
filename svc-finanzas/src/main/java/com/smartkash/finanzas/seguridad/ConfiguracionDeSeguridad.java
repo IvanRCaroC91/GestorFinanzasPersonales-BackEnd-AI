@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -131,7 +132,12 @@ class ConfiguracionDeSeguridad {
                 // Sin esto, Spring guardaría en una sesión la petición rechazada para repetirla
                 // tras iniciar sesión, algo que solo tiene sentido con formularios.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
-                .authorizeHttpRequests(rutas -> rutas.anyRequest().authenticated())
+                // Única excepción: Docker pregunta sin credenciales si el servicio está sano. Esas
+                // dos rutas solo responden el estado.
+                .authorizeHttpRequests(rutas -> rutas
+                        .requestMatchers(HttpMethod.GET,
+                                "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(servidor -> servidor
                         .authenticationEntryPoint(puntoDeEntrada)
                         .jwt(jwt -> jwt

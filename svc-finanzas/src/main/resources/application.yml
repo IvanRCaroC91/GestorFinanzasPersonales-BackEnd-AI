@@ -50,6 +50,29 @@ spring:
     # La conexión a la base se usa solo mientras dura el caso de uso, no toda la petición.
     open-in-view: false
 
+# Supervisión (Actuator). Solo se publica la salud del servicio, y únicamente con su estado: ni
+# detalles ni componentes, que revelarían datos internos. Docker consulta sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones.
+#   Depende de la base de datos, pero no del correo ni de Eureka: si fallan, el servicio sigue
+#   siendo útil y no debe darse por enfermo.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
 # Registro en el servidor de descubrimiento (Eureka). Si Eureka no responde, el servicio
 # arranca igualmente y reintenta en segundo plano.
 eureka:
