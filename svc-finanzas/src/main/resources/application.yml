@@ -7,13 +7,17 @@ spring:
     # Nombre con el que el servicio se anota en Eureka. El gateway lo buscará por este nombre.
     name: svc-finanzas
 
-  # Solo para el desarrollo local: lee el archivo .env de la carpeta desde la que se arranca
-  # (la raíz del repositorio), así se arranca igual en cualquier sistema operativo con
-  # "java -jar", sin scripts. "[.properties]" indica que el archivo tiene el formato NOMBRE=valor.
-  # "optional:" permite arrancar sin él: en las pruebas y en producción las variables llegan del
-  # entorno, que además manda sobre lo que diga el archivo.
+  # Solo para el desarrollo local: lee el archivo .env de la raíz del repositorio, así se arranca
+  # igual en cualquier sistema operativo, sin scripts. Se busca en dos sitios porque la carpeta de
+  # ejecución cambia: "spring-boot:run" ejecuta dentro del módulo (el archivo está en la carpeta de
+  # arriba) y "java -jar", en la raíz. Si existieran los dos archivos, manda el último de la lista.
+  # "[.properties]" indica que el archivo tiene el formato NOMBRE=valor. "optional:" permite
+  # arrancar sin él: en las pruebas y en producción las variables llegan del entorno, que además
+  # manda sobre lo que diga el archivo.
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
 
   threads:
     virtual:

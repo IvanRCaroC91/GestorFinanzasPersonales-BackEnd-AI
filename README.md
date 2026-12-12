@@ -16,6 +16,32 @@ Las pruebas de integración arrancan PostgreSQL y Mailpit en Docker con Testcont
 necesitan Docker Desktop abierto. No hace falta ningún archivo `.env` ni ninguna clave: las
 pruebas generan las suyas.
 
+## Arranque rápido
+
+Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25. Todos los comandos se
+lanzan desde la raíz del repositorio y sirven en Windows, Linux y macOS.
+
+**Solo la primera vez:**
+
+1. Crea la clave de firma, fuera del repositorio (en Windows, desde Git Bash):
+   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out <ruta-fuera-del-repo>/firma.pem`
+2. Copia `.env.ejemplo` como `.env` y cambia cada `cambiar-esto`. En
+   `IDENTIDAD_CLAVE_FIRMA_RUTA` pon la ruta de la clave, con `/` también en Windows.
+3. Instala las librerías compartidas: `./mvnw install -DskipTests`
+
+**Cada vez:** levanta los contenedores y arranca cada pieza en su propia terminal.
+
+    docker compose up -d
+    ./mvnw -pl eureka spring-boot:run
+    ./mvnw -pl svc-identidad spring-boot:run
+    ./mvnw -pl svc-finanzas spring-boot:run
+
+Cada pieza está lista cuando aparece `Started ...Application`. Se detiene con `Ctrl + C`, y los
+contenedores con `docker compose down`. Para comprobar que identidad funciona, abre
+`http://localhost:8081/.well-known/jwks.json`: debe mostrar las claves públicas.
+
+Las secciones siguientes explican cada paso con detalle.
+
 ## Arranque local del servicio de identidad
 
 > El archivo `compose.yaml` y la carpeta `infra/` son **solo para desarrollo local**. No sirven
@@ -58,38 +84,41 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
 3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d`
-   La primera vez se crean la base `identidad` y sus dos usuarios: el que crea las tablas y
-   el que usa el servicio, que solo puede leer y escribir datos.
+   La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
+   que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos.
 
 4. **Arranca Eureka** (opcional: identidad arranca igualmente sin él y reintenta el registro en
    segundo plano), en una terminal aparte y desde la raíz del repositorio. Toma
    `EUREKA_USUARIO` y `EUREKA_CONTRASENA` de tu `.env`:
 
-       ./mvnw -pl eureka -am package -DskipTests
-       java -jar eureka/target/eureka-0.1.0-SNAPSHOT.jar
+       ./mvnw -pl eureka spring-boot:run
 
    Escucha en el puerto `8761` y solo en `127.0.0.1`: no es alcanzable desde otros equipos de
    la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
 
 5. **Arranca el servicio**, desde la raíz del repositorio. Los mismos comandos sirven en
-   Windows (PowerShell o Git Bash), Linux y macOS:
+   Windows, Linux y macOS. La primera vez, y cada vez que cambien `nucleo-financiero` o
+   `nucleo-web`, instala las librerías compartidas en tu Maven local:
 
-       ./mvnw -pl svc-identidad -am package -DskipTests
-       java -jar svc-identidad/target/svc-identidad-0.1.0-SNAPSHOT.jar
+       ./mvnw install -DskipTests
 
-   El primero empaqueta el servicio y las librerías compartidas sin ejecutar las pruebas (para
-   eso está `./mvnw verify`). El segundo lo arranca. Hay que lanzarlo desde la raíz porque el
-   servicio busca el `.env` en la carpeta desde la que se arranca. Queda escuchando en
-   `http://localhost:8081` y se detiene con `Ctrl + C`. Si el puerto ya está ocupado (por
-   ejemplo, porque el servicio sigue arrancado en otra ventana), termina con el error
-   `Port 8081 was already in use`. Las variables `EUREKA_*` del `.env` son las credenciales con
-   las que se registra en Eureka.
+   Después, para arrancarlo basta con:
+
+       ./mvnw -pl svc-identidad spring-boot:run
+
+   Queda escuchando en `http://localhost:8081` y se detiene con `Ctrl + C`. Si el puerto ya está
+   ocupado (por ejemplo, porque el servicio sigue arrancado en otra ventana), termina con el
+   error `Port 8081 was already in use`. Las variables `EUREKA_*` del `.env` son las
+   credenciales con las que se registra en Eureka.
+
+   También se puede arrancar el archivo empaquetado, siempre desde la raíz:
+   `java -jar svc-identidad/target/svc-identidad-0.1.0-SNAPSHOT.jar`.
 
    Para comprobar que identidad aparece registrada (puede tardar unos segundos tras arrancar,
    a veces hasta un minuto), pide su ficha a Eureka. Escribe solo el usuario: `curl` pedirá la contraseña sin mostrarla
-   ni dejarla en el historial.
+   ni dejarla en el historial. En PowerShell escribe `curl.exe` en lugar de `curl`.
 
-       curl.exe -u <usuario-de-eureka> -H "Accept: application/json" http://127.0.0.1:8761/eureka/apps/SVC-IDENTIDAD
+       curl -u <usuario-de-eureka> -H "Accept: application/json" http://127.0.0.1:8761/eureka/apps/SVC-IDENTIDAD
 
    Si está registrada, la respuesta incluye `"status": "UP"`. Un 404 significa que aún no se ha
    registrado; un 401, que las credenciales no coinciden.
@@ -115,16 +144,16 @@ cero (por ejemplo, si cambias las contraseñas de `.env`): `docker compose down 
 ## Arranque local del servicio de finanzas
 
 Usa los mismos contenedores y el mismo `.env` (variables `FINANZAS_*` y `EUREKA_*`). Desde la
-raíz del repositorio, en otra terminal:
+raíz del repositorio, en otra terminal (con las librerías compartidas ya instaladas, como se
+explica en el arranque de identidad):
 
-    ./mvnw -pl svc-finanzas -am package -DskipTests
-    java -jar svc-finanzas/target/svc-finanzas-0.1.0-SNAPSHOT.jar
+    ./mvnw -pl svc-finanzas spring-boot:run
 
 Queda escuchando en `http://localhost:8082`. Para usar sus rutas, identidad también debe estar
 arrancado: emite los tokens de acceso y publica las claves con las que finanzas los comprueba.
 
-Para usar un modelo local con Ollama, añade `--spring.profiles.active=ollama` al final del
-segundo comando.
+Para usar un modelo local con Ollama, añade `-Dspring-boot.run.profiles=ollama` al final del
+comando.
 
 ## Puertos en local
 

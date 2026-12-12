@@ -37,13 +37,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ArchivoEnvLocalTest {
 
     /**
-     * Importación que debe declarar el servicio. {@code optional:} permite arrancar sin el
-     * archivo (pruebas, producción); {@code [.properties]} le dice a Spring que lo lea con el
-     * formato NOMBRE=valor, porque la extensión {@code .env} no la reconoce.
+     * El application.yml busca el .env en dos sitios, porque la carpeta de ejecución cambia:
+     * {@code spring-boot:run} ejecuta dentro del módulo (el archivo está en la carpeta de arriba)
+     * y {@code java -jar}, en la raíz. {@code optional:} permite arrancar sin el archivo (pruebas,
+     * producción) y {@code [.properties]} indica su formato, NOMBRE=valor, porque Spring no
+     * reconoce la extensión {@code .env}.
      */
-    private static final String IMPORTACION_ESPERADA = "optional:file:.env[.properties]";
-
-    /** El application.yml del servicio importa el .env de la carpeta desde la que se arranca. */
     @Test
     void application_yml_importa_el_env_como_archivo_opcional() throws IOException {
         List<PropertySource<?>> fuentes = new YamlPropertySourceLoader()
@@ -51,10 +50,12 @@ class ArchivoEnvLocalTest {
         MutablePropertySources soloElArchivo = new MutablePropertySources();
         fuentes.forEach(soloElArchivo::addLast);
 
-        String importacion = new PropertySourcesPropertyResolver(soloElArchivo)
-                .getProperty("spring.config.import");
+        var valores = new PropertySourcesPropertyResolver(soloElArchivo);
 
-        assertThat(importacion).isEqualTo(IMPORTACION_ESPERADA);
+        assertThat(valores.getProperty("spring.config.import[0]"))
+                .isEqualTo("optional:file:../.env[.properties]");
+        assertThat(valores.getProperty("spring.config.import[1]"))
+                .isEqualTo("optional:file:.env[.properties]");
     }
 
     /** Los valores del .env, incluida una ruta escrita con "/", llegan intactos al servicio. */
