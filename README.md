@@ -29,10 +29,10 @@ lanzan desde la raíz del repositorio y sirven en Windows, Linux y macOS.
    `IDENTIDAD_CLAVE_FIRMA_RUTA` pon la ruta de la clave, con `/` también en Windows.
 3. Instala las librerías compartidas: `./mvnw install -DskipTests`
 
-**Cada vez:** levanta los contenedores y arranca cada pieza en su propia terminal.
+**Cada vez:** levanta los contenedores (PostgreSQL, Mailpit y Eureka) y arranca cada servicio en
+su propia terminal.
 
     docker compose up -d
-    ./mvnw -pl eureka spring-boot:run
     ./mvnw -pl svc-identidad spring-boot:run
     ./mvnw -pl svc-finanzas spring-boot:run
 
@@ -83,18 +83,21 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    - No pongas comillas alrededor de los valores: formarían parte del valor.
    - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
-3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d`
+3. **Levanta PostgreSQL 18, Mailpit y Eureka:** `docker compose up -d`
    La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
-   que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos.
+   que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos. También se
+   construye la imagen de Eureka, que tarda más porque descarga las librerías.
 
-4. **Arranca Eureka** (opcional: identidad arranca igualmente sin él y reintenta el registro en
-   segundo plano), en una terminal aparte y desde la raíz del repositorio. Toma
-   `EUREKA_USUARIO` y `EUREKA_CONTRASENA` de tu `.env`:
+4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Todas sus rutas
+   piden el usuario y la contraseña de tu `.env`, y su panel web está desactivado. Es opcional:
+   identidad arranca igualmente sin él y reintenta el registro en segundo plano.
 
+   Si cambias su código, reconstruye la imagen: `docker compose up -d --build eureka`. Para
+   arrancarlo con Maven en lugar de con Docker, para antes el contenedor, porque usan el mismo
+   puerto:
+
+       docker compose stop eureka
        ./mvnw -pl eureka spring-boot:run
-
-   Escucha en el puerto `8761` y solo en `127.0.0.1`: no es alcanzable desde otros equipos de
-   la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
 
 5. **Arranca el servicio**, desde la raíz del repositorio. Los mismos comandos sirven en
    Windows, Linux y macOS. La primera vez, y cada vez que cambien `nucleo-financiero` o

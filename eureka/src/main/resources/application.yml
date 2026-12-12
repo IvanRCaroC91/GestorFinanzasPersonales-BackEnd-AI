@@ -2,9 +2,10 @@ server:
   # Puerto estándar de Eureka.
   port: 8761
   # Escucha solo en la máquina local, no en la red. Así nadie desde fuera del equipo puede
-  # alcanzar el registro de servicios, aunque tenga las credenciales. En Docker habrá que
-  # cambiarlo, porque dentro de un contenedor 127.0.0.1 no es alcanzable desde otros contenedores.
-  address: 127.0.0.1
+  # alcanzar el registro de servicios, aunque tenga las credenciales. En Docker se cambia con la
+  # variable, porque dentro de un contenedor 127.0.0.1 no es alcanzable desde otros contenedores;
+  # allí es compose.yaml quien limita el acceso a este equipo.
+  address: ${EUREKA_DIRECCION_ESCUCHA:127.0.0.1}
 
 spring:
   application:

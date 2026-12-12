@@ -1,7 +1,7 @@
 # SOLO PARA DESARROLLO LOCAL. No usar este archivo para desplegar.
 #
-# Levanta un PostgreSQL 18 y un buzón de correo de pruebas (Mailpit) en tu equipo para
-# arrancar los servicios fuera de las pruebas.
+# Levanta en tu equipo un PostgreSQL 18, un buzón de correo de pruebas (Mailpit) y el servidor
+# de descubrimiento (Eureka), para arrancar los servicios fuera de las pruebas.
 # No contiene ninguna contraseña: todas se leen del archivo .env, que no se sube al
 # repositorio. Copia .env.ejemplo como .env y cambia los valores antes de arrancar.
 #
@@ -52,6 +52,34 @@ services:
       # Solo accesibles desde este equipo: SMTP (lo usa el servicio) y la página web.
       - "127.0.0.1:${MAILPIT_PUERTO_SMTP:-1025}:1025"
       - "127.0.0.1:${MAILPIT_PUERTO_WEB:-8025}:8025"
+
+  # Servidor de descubrimiento, donde los servicios se registran por su nombre. Su imagen se
+  # construye con el Dockerfile de la raíz. Tras cambiar el código hay que reconstruirla:
+  #   docker compose up -d --build eureka
+  eureka:
+    build:
+      context: .
+      args:
+        MODULO: eureka
+    image: smartkash/eureka:local
+    environment:
+      EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
+      EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+      # Dentro del contenedor escucha en todas sus direcciones para que los demás lo alcancen.
+      EUREKA_DIRECCION_ESCUCHA: 0.0.0.0
+    ports:
+      # Solo accesible desde este equipo. Se publica para que también puedan registrarse los
+      # servicios que se arrancan fuera de Docker mientras se programa.
+      - "127.0.0.1:8761:8761"
+    # El contenedor no puede modificar sus archivos, salvo una carpeta temporal en memoria, ni
+    # conseguir más permisos de los que tiene.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   datos-postgres:
