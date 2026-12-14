@@ -7,19 +7,14 @@ import com.smartkash.finanzas.sugerencias.dominio.LoteDeSugerenciasInvalido;
 import com.smartkash.finanzas.sugerencias.dominio.MotivoDeSugerencia;
 import com.smartkash.finanzas.sugerencias.dominio.OrdenDeClasificacion;
 import com.smartkash.finanzas.sugerencias.dominio.RespuestaDelProveedor;
-import com.smartkash.finanzas.sugerencias.dominio.SolicitudAlProveedor;
 import com.smartkash.finanzas.sugerencias.dominio.Sugerencia;
 import com.smartkash.finanzas.sugerencias.dominio.SugerenciaDeElemento;
 import com.smartkash.finanzas.sugerencias.dominio.TipoDeMovimiento;
 import com.smartkash.finanzas.sugerencias.puertos.CatalogoDeCategorias;
-import com.smartkash.finanzas.sugerencias.puertos.ConsultaDeConsentimiento;
-import com.smartkash.finanzas.sugerencias.puertos.CuotaDeIa;
-import com.smartkash.finanzas.sugerencias.puertos.ProveedorDeSugerencias;
+import com.smartkash.finanzas.sugerencias.puertos.ClasificadorDeIa;
 import com.smartkash.finanzas.sugerencias.puertos.ReglasDeComercio;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -35,54 +30,48 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 /**
- * Caso de uso: sugerir la categoría de uno o varios movimientos. Es una consulta de solo lectura:
- * no guarda nada salvo el contador de la cuota de IA.
+ * Caso de uso: sugerir la categoría de uno o varios movimientos. Es una consulta de solo lectura.
  *
- * <p>Para cada elemento aplica el {@link OrdenDeClasificacion}. Los que no resuelve una regla
- * pasan a la IA solo si el usuario dio su consentimiento y en la cantidad que permita su cuota
- * diaria, por orden de llegada. Las llamadas al proveedor van en paralelo y comparten un tiempo
- * máximo de espera; si el proveedor falla o tarda, el elemento queda sin sugerencia y la petición
- * responde con normalidad.</p>
+ * <p>Para cada elemento aplica el {@link OrdenDeClasificacion}: primero la regla por comercio del
+ * usuario; los que quedan pendientes se envían al servicio de asistente en paralelo, reenviando el
+ * token capturado en el hilo de la petición y compartiendo un tiempo máximo para el conjunto. Si
+ * el asistente falla, tarda o devuelve una categoría ajena, el elemento queda con origen
+ * {@code NINGUNA} y la petición responde con normalidad.</p>
  */
 public final class SugerirCategorias {
 
     /** Máximo de elementos por lote. */
     public static final int MAXIMO_POR_LOTE = 50;
 
-    /** Zona horaria en la que se cuenta el día de la cuota. */
-    public static final ZoneId ZONA_DE_LA_CUOTA = ZoneId.of("America/Bogota");
-
     private final CatalogoDeCategorias catalogo;
     private final ReglasDeComercio reglas;
-    private final ConsultaDeConsentimiento consentimiento;
-    private final CuotaDeIa cuota;
-    private final ProveedorDeSugerencias proveedor;
-    private final LimitesDeIa limites;
-    private final Clock reloj;
+    private final ClasificadorDeIa clasificador;
+    private final Supplier<String> tokenDelUsuario;
+    private final Duration tiempoMaximo;
 
     /**
      * Crea el caso de uso con sus puertos.
      *
-     * @param catalogo       categorías candidatas del usuario
-     * @param reglas         categoría por defecto de los comercios del usuario
-     * @param consentimiento autorización de uso de IA
-     * @param cuota          contador diario de solicitudes a la IA
-     * @param proveedor      proveedor de IA
-     * @param limites        cuota diaria y tiempo máximo de espera
-     * @param reloj          reloj con el que se calcula el día de la cuota
+     * @param catalogo        categorías candidatas del usuario
+     * @param reglas          categoría por defecto de los comercios del usuario
+     * @param clasificador    cliente del servicio de asistente
+     * @param tokenDelUsuario da el token de la petición en curso desde el hilo principal
+     * @param tiempoMaximo    espera máxima total por las llamadas al asistente en una petición
      */
     public SugerirCategorias(CatalogoDeCategorias catalogo, ReglasDeComercio reglas,
-                             ConsultaDeConsentimiento consentimiento, CuotaDeIa cuota,
-                             ProveedorDeSugerencias proveedor, LimitesDeIa limites, Clock reloj) {
+                             ClasificadorDeIa clasificador, Supplier<String> tokenDelUsuario,
+                             Duration tiempoMaximo) {
         this.catalogo = Objects.requireNonNull(catalogo);
         this.reglas = Objects.requireNonNull(reglas);
-        this.consentimiento = Objects.requireNonNull(consentimiento);
-        this.cuota = Objects.requireNonNull(cuota);
-        this.proveedor = Objects.requireNonNull(proveedor);
-        this.limites = Objects.requireNonNull(limites);
-        this.reloj = Objects.requireNonNull(reloj);
+        this.clasificador = Objects.requireNonNull(clasificador);
+        this.tokenDelUsuario = Objects.requireNonNull(tokenDelUsuario);
+        this.tiempoMaximo = Objects.requireNonNull(tiempoMaximo);
+        if (tiempoMaximo.isNegative() || tiempoMaximo.isZero()) {
+            throw new IllegalArgumentException("El tiempo máximo debe ser positivo");
+        }
     }
 
     /**
@@ -90,7 +79,7 @@ public final class SugerirCategorias {
      *
      * @param usuarioId propietario, tomado del token
      * @param consulta  datos del movimiento
-     * @return la sugerencia; sin categoría si no hay regla, consentimiento, cuota o respuesta válida
+     * @return la sugerencia; sin categoría si no hay regla ni respuesta válida del asistente
      */
     public Sugerencia sugerir(UUID usuarioId, ConsultaDeSugerencia consulta) {
         Objects.requireNonNull(consulta, "La consulta es obligatoria");
@@ -125,7 +114,6 @@ public final class SugerirCategorias {
         Sugerencia[] resultados = new Sugerencia[consultas.size()];
         List<List<CategoriaCandidata>> candidatasDe = candidatasPorElemento(usuarioId, consultas);
 
-        // Paso 1: reglas. Lo que queda pendiente, en orden de llegada, es lo que necesita la IA.
         Map<String, Optional<UUID>> reglasLeidas = new HashMap<>();
         List<Integer> pendientes = new ArrayList<>();
         for (int i = 0; i < consultas.size(); i++) {
@@ -144,23 +132,12 @@ public final class SugerirCategorias {
             return List.of(resultados);
         }
 
-        // Paso 3: la IA, primero el consentimiento y después la cuota.
-        if (!tieneConsentimiento(usuarioId)) {
-            pendientes.forEach(i -> resultados[i] = Sugerencia.ninguna(MotivoDeSugerencia.SIN_CONSENTIMIENTO));
-            return List.of(resultados);
-        }
-        int concedidas = Math.clamp(
-                cuota.reservar(usuarioId, hoy(), pendientes.size(), limites.sugerenciasDiarias()),
-                0, pendientes.size());
-        List<Integer> conCuota = pendientes.subList(0, concedidas);
-        pendientes.subList(concedidas, pendientes.size())
-                .forEach(i -> resultados[i] = Sugerencia.ninguna(MotivoDeSugerencia.CUOTA_AGOTADA));
-
-        consultarProveedor(consultas, candidatasDe, conCuota, resultados);
+        // El token se lee en el hilo de la petición porque SecurityContextHolder no se propaga a hilos virtuales.
+        String token = tokenDelUsuario.get();
+        consultarAsistente(consultas, candidatasDe, pendientes, token, resultados);
         return List.of(resultados);
     }
 
-    /** Lee las candidatas una sola vez por tipo, aunque el lote tenga muchos elementos. */
     private List<List<CategoriaCandidata>> candidatasPorElemento(UUID usuarioId,
                                                                 List<ConsultaDeSugerencia> consultas) {
         Map<TipoDeMovimiento, List<CategoriaCandidata>> porTipo = new EnumMap<>(TipoDeMovimiento.class);
@@ -170,34 +147,18 @@ public final class SugerirCategorias {
                 .toList();
     }
 
-    /** Si el servicio de consentimientos no responde, se actúa como si no hubiera consentimiento. */
-    private boolean tieneConsentimiento(UUID usuarioId) {
-        try {
-            return consentimiento.usoDeIaAutorizado(usuarioId);
-        } catch (RuntimeException error) {
-            return false;
-        }
-    }
-
-    /**
-     * Llama al proveedor por cada elemento con cuota, cada uno en su propio hilo virtual, y espera
-     * como mucho el tiempo máximo para el conjunto. Lo que falla o no llega a tiempo se cancela y
-     * queda sin sugerencia.
-     */
-    private void consultarProveedor(List<ConsultaDeSugerencia> consultas,
+    private void consultarAsistente(List<ConsultaDeSugerencia> consultas,
                                     List<List<CategoriaCandidata>> candidatasDe,
-                                    List<Integer> indices, Sugerencia[] resultados) {
-        if (indices.isEmpty()) {
-            return;
-        }
+                                    List<Integer> indices, String token, Sugerencia[] resultados) {
         ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor();
         try {
             List<Future<Optional<RespuestaDelProveedor>>> respuestas = new ArrayList<>(indices.size());
             for (int i : indices) {
-                SolicitudAlProveedor solicitud = SolicitudAlProveedor.minimizar(consultas.get(i), candidatasDe.get(i));
-                respuestas.add(hilos.submit(() -> proveedor.sugerir(solicitud)));
+                ConsultaDeSugerencia consulta = consultas.get(i);
+                List<CategoriaCandidata> candidatas = candidatasDe.get(i);
+                respuestas.add(hilos.submit(() -> clasificador.clasificar(consulta, candidatas, token)));
             }
-            long fin = System.nanoTime() + limites.tiempoMaximo().toNanos();
+            long fin = System.nanoTime() + tiempoMaximo.toNanos();
             for (int n = 0; n < indices.size(); n++) {
                 int i = indices.get(n);
                 resultados[i] = esperar(respuestas.get(n), fin, candidatasDe.get(i));
@@ -207,12 +168,6 @@ public final class SugerirCategorias {
         }
     }
 
-    /**
-     * Espera la respuesta hasta el instante {@code fin} y la convierte en sugerencia.
-     *
-     * @return la sugerencia de IA, o ninguna si el proveedor no encontró nada, respondió algo no
-     *         válido, falló, no llegó a tiempo o el hilo fue interrumpido
-     */
     private static Sugerencia esperar(Future<Optional<RespuestaDelProveedor>> futuro, long fin,
                                       List<CategoriaCandidata> candidatas) {
         try {
@@ -227,9 +182,5 @@ public final class SugerirCategorias {
             futuro.cancel(true);
             return Sugerencia.ninguna(MotivoDeSugerencia.FALLO_DEL_PROVEEDOR);
         }
-    }
-
-    private LocalDate hoy() {
-        return LocalDate.now(reloj.withZone(ZONA_DE_LA_CUOTA));
     }
 }

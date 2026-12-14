@@ -2,6 +2,7 @@ package com.smartkash.asistente.ia;
 
 import com.smartkash.asistente.resumenes.adaptadores.ia.RedactorSimulado;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;
+import com.smartkash.asistente.PruebaConContenedores;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ningún dato sale del servicio.
  */
 @SpringBootTest
-class ProveedorDeIaPorDefectoTest {
+class ProveedorDeIaPorDefectoTest extends PruebaConContenedores {
 
     @Autowired
     private ApplicationContext contexto;

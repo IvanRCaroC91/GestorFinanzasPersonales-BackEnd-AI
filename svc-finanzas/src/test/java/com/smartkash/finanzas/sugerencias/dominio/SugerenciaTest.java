@@ -36,12 +36,12 @@ class SugerenciaTest {
 
     @Test
     void ninguna_no_tiene_categoria_ni_confianza() {
-        Sugerencia sugerencia = Sugerencia.ninguna(MotivoDeSugerencia.CUOTA_AGOTADA);
+        Sugerencia sugerencia = Sugerencia.ninguna(MotivoDeSugerencia.FALLO_DEL_PROVEEDOR);
 
         assertThat(sugerencia.categoriaId()).isNull();
         assertThat(sugerencia.confianza()).isNull();
         assertThat(sugerencia.origen()).isEqualTo(OrigenDeSugerencia.NINGUNA);
-        assertThat(sugerencia.motivo()).isEqualTo(MotivoDeSugerencia.CUOTA_AGOTADA);
+        assertThat(sugerencia.motivo()).isEqualTo(MotivoDeSugerencia.FALLO_DEL_PROVEEDOR);
     }
 
     @Test
@@ -57,7 +57,7 @@ class SugerenciaTest {
     @Test
     void una_sugerencia_con_categoria_no_puede_tener_origen_ninguna() {
         assertThatThrownBy(() -> new Sugerencia(categoria, OrigenDeSugerencia.NINGUNA, BigDecimal.ONE,
-                MotivoDeSugerencia.SIN_CONSENTIMIENTO))
+                MotivoDeSugerencia.FALLO_DEL_PROVEEDOR))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

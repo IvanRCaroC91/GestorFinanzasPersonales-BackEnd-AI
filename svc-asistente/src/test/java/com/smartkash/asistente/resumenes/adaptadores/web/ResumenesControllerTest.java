@@ -1,6 +1,7 @@
 package com.smartkash.asistente.resumenes.adaptadores.web;
 
 import com.smartkash.asistente.FinanzasFalso;
+import com.smartkash.asistente.PruebaConContenedores;
 import com.smartkash.asistente.resumenes.dominio.HechosDelMes;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;
 import org.junit.jupiter.api.AfterAll;
@@ -51,7 +52,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "smartkash.ia.consentimiento=concedido",
         "smartkash.ia.tiempo-maximo=500ms"})
 @ExtendWith(OutputCaptureExtension.class)
-class ResumenesControllerTest {
+class ResumenesControllerTest extends PruebaConContenedores {
 
     private static final FinanzasFalso FINANZAS = FinanzasFalso.arrancar();
     private static final YearMonth NOVIEMBRE = YearMonth.of(2026, 11);

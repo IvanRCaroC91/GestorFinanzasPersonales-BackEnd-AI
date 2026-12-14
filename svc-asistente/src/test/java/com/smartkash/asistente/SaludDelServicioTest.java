@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /** Comprueba que sin token solo responden las dos rutas de salud, y solo con el estado. */
 @SpringBootTest
-class SaludDelServicioTest {
+class SaludDelServicioTest extends PruebaConContenedores {
 
     @Autowired
     private WebApplicationContext contexto;

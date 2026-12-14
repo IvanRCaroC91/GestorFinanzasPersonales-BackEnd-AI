@@ -19,6 +19,17 @@ spring:
     virtual:
       enabled: true
 
+  # Conexion a la base de datos propia del servicio, con permisos limitados a leer y escribir datos.
+  datasource:
+    url: ${ASISTENTE_BD_URL}
+    username: ${ASISTENTE_BD_USUARIO}
+    password: ${ASISTENTE_BD_CONTRASENA}
+
+  # Flyway aplica las migraciones al arrancar con el usuario dueno del esquema.
+  flyway:
+    user: ${ASISTENTE_BD_MIGRADOR_USUARIO}
+    password: ${ASISTENTE_BD_MIGRADOR_CONTRASENA}
+
   # Una petición con campos que el servicio no espera se rechaza en lugar de ignorarlos.
   jackson:
     deserialization:
@@ -27,8 +38,8 @@ spring:
 # Supervisión (Actuator). Solo se publica el estado, sin detalles ni componentes. Docker consulta
 # sin credenciales:
 # - /actuator/health/liveness: el servicio está vivo.
-# - /actuator/health/readiness: puede atender peticiones. No depende de Eureka: si falla, el
-#   servicio sigue siendo útil.
+# - /actuator/health/readiness: puede atender peticiones. Depende de la base de datos, pero no de
+#   Eureka: si Eureka falla, el servicio sigue siendo útil.
 management:
   endpoints:
     web:
@@ -44,7 +55,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState
+          include: readinessState,db
 
 # Registro en el servidor de descubrimiento (Eureka). Si no responde, el servicio arranca
 # igualmente y reintenta en segundo plano.
@@ -67,17 +78,19 @@ asistente:
     tiempo-conexion: 1s
     tiempo-lectura: 3s
 
-# Resumen del mes con IA. Ningún valor es secreto; todos se pueden cambiar por variable de entorno.
+# Funciones de IA del asistente. Ningún valor es secreto; todos se pueden cambiar por variable de entorno.
 # - proveedor: «simulado» (por defecto) no sale del servicio; «ollama» usa un modelo local. El perfil
 #   «ollama» (application-ollama.yml) lo elige con un tiempo máximo realista.
 # - consentimiento: respuesta fija mientras el servicio de identidad no publique el de cada usuario.
-#   «denegado» (por defecto) impide generar el resumen; «concedido» solo para pruebas y demostraciones.
-# - tiempo-maximo: espera máxima por el texto del proveedor; si se supera, se usa la plantilla.
+#   «denegado» (por defecto) impide enviar datos a la IA; «concedido» solo para pruebas y demostraciones.
+# - sugerencias-diarias: solicitudes al proveedor por usuario y día para clasificar (0 desactiva la IA).
+# - tiempo-maximo: espera máxima por la respuesta del proveedor.
 # - ollama.url y ollama.modelo: solo se leen con el proveedor «ollama».
 smartkash:
   ia:
     proveedor: ${SMARTKASH_IA_PROVEEDOR:simulado}
     consentimiento: ${SMARTKASH_IA_CONSENTIMIENTO:denegado}
+    sugerencias-diarias: ${SMARTKASH_IA_SUGERENCIAS_DIARIAS:30}
     tiempo-maximo: ${SMARTKASH_IA_TIEMPO_MAXIMO:3s}
     ollama:
       url: ${SMARTKASH_IA_OLLAMA_URL:http://localhost:11434}

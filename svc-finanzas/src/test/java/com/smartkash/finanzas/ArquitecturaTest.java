@@ -335,4 +335,9 @@ class ArquitecturaTest {
                             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
                             PAQUETE_INFORMES, PAQUETE_METAS)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
+
+    /** El servicio de finanzas no depende de Spring AI: toda la IA vive en el servicio de asistente. */
+    @ArchTest
+    static final ArchRule finanzas_no_depende_de_spring_ai =
+            noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework.ai..");
 }

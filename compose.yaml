@@ -40,6 +40,11 @@ services:
       FINANZAS_BD_CONTRASENA: ${FINANZAS_BD_CONTRASENA:?Falta FINANZAS_BD_CONTRASENA en .env}
       FINANZAS_BD_MIGRADOR_USUARIO: ${FINANZAS_BD_MIGRADOR_USUARIO:?Falta FINANZAS_BD_MIGRADOR_USUARIO en .env}
       FINANZAS_BD_MIGRADOR_CONTRASENA: ${FINANZAS_BD_MIGRADOR_CONTRASENA:?Falta FINANZAS_BD_MIGRADOR_CONTRASENA en .env}
+      # Usuarios del servicio de asistente. El script inicial los crea con estas contraseñas.
+      ASISTENTE_BD_USUARIO: ${ASISTENTE_BD_USUARIO:?Falta ASISTENTE_BD_USUARIO en .env}
+      ASISTENTE_BD_CONTRASENA: ${ASISTENTE_BD_CONTRASENA:?Falta ASISTENTE_BD_CONTRASENA en .env}
+      ASISTENTE_BD_MIGRADOR_USUARIO: ${ASISTENTE_BD_MIGRADOR_USUARIO:?Falta ASISTENTE_BD_MIGRADOR_USUARIO en .env}
+      ASISTENTE_BD_MIGRADOR_CONTRASENA: ${ASISTENTE_BD_MIGRADOR_CONTRASENA:?Falta ASISTENTE_BD_MIGRADOR_CONTRASENA en .env}
     ports:
       # Solo accesible desde este equipo (127.0.0.1), nunca desde la red. El puerto externo
       # no es el 5432 habitual para no chocar con otro PostgreSQL que ya tengas instalado.
@@ -158,6 +163,8 @@ services:
       # Direcciones internas de Docker, como en identidad.
       FINANZAS_BD_URL: jdbc:postgresql://postgres:5432/finanzas
       FINANZAS_JWKS_URI: http://svc-identidad:8081/.well-known/jwks.json
+      FINANZAS_ASISTENTE_URL: http://svc-asistente:8084
+      FINANZAS_ASISTENTE_TIEMPO_LECTURA: ${FINANZAS_ASISTENTE_TIEMPO_LECTURA:-5s}
       EUREKA_HOST: eureka
       FINANZAS_BD_USUARIO: ${FINANZAS_BD_USUARIO:?Falta FINANZAS_BD_USUARIO en .env}
       FINANZAS_BD_CONTRASENA: ${FINANZAS_BD_CONTRASENA:?Falta FINANZAS_BD_CONTRASENA en .env}
@@ -168,23 +175,15 @@ services:
       FINANZAS_TOKEN_EMISOR: ${FINANZAS_TOKEN_EMISOR:?Falta FINANZAS_TOKEN_EMISOR en .env}
       EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
       EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
-      # Opcionales. Con FINANZAS_PERFIL=ollama usa el Ollama instalado en este equipo, al que se
-      # llega desde el contenedor con el nombre host.docker.internal.
-      SPRING_PROFILES_ACTIVE: ${FINANZAS_PERFIL:-default}
-      SMARTKASH_IA_OLLAMA_URL: http://host.docker.internal:11434
-      # Las que no tienen valor solo se entregan si están en el .env; si no, vale el de
-      # application.yml.
-      SMARTKASH_IA_CONSENTIMIENTO:
-      SMARTKASH_IA_OLLAMA_MODELO:
-      SMARTKASH_IA_TIEMPO_MAXIMO:
-    extra_hosts:
-      # Docker Desktop ya conoce este nombre; en Linux hay que declararlo.
-      - "host.docker.internal:host-gateway"
+      # Dirección interna del servicio de asistente para sugerencias con IA. Finanzas no depende
+      # de su arranque para evitar una dependencia circular: si no responde, sugiere sin IA.
+      FINANZAS_ASISTENTE_URL: http://svc-asistente:8084
+      FINANZAS_ASISTENTE_TIEMPO_LECTURA:
     ports:
       # Solo accesible desde este equipo, mientras no exista el gateway.
       - "127.0.0.1:${FINANZAS_PUERTO:-8082}:8082"
 
-  # Servicio de asistente: redacta el resumen del mes con las cifras de finanzas. No tiene base de datos.
+  # Servicio de asistente: redacta el resumen del mes y clasifica movimientos con IA.
   # Tras cambiar el código:   docker compose up -d --build svc-asistente
   svc-asistente:
     <<: *servicio-protegido
@@ -196,6 +195,8 @@ services:
     image: smartkash/svc-asistente:local
     mem_limit: 768m
     depends_on:
+      postgres:
+        condition: service_healthy
       # De finanzas lee las cifras del resumen.
       svc-finanzas:
         condition: service_healthy
@@ -205,20 +206,28 @@ services:
       eureka:
         condition: service_healthy
     environment:
-      # Direcciones internas de Docker, como en identidad.
+      # Direcciones internas de Docker, como en identidad y finanzas.
+      ASISTENTE_BD_URL: jdbc:postgresql://postgres:5432/asistente
       ASISTENTE_JWKS_URI: http://svc-identidad:8081/.well-known/jwks.json
       ASISTENTE_FINANZAS_URL: http://svc-finanzas:8082
       EUREKA_HOST: eureka
+      ASISTENTE_BD_USUARIO: ${ASISTENTE_BD_USUARIO:?Falta ASISTENTE_BD_USUARIO en .env}
+      ASISTENTE_BD_CONTRASENA: ${ASISTENTE_BD_CONTRASENA:?Falta ASISTENTE_BD_CONTRASENA en .env}
+      ASISTENTE_BD_MIGRADOR_USUARIO: ${ASISTENTE_BD_MIGRADOR_USUARIO:?Falta ASISTENTE_BD_MIGRADOR_USUARIO en .env}
+      ASISTENTE_BD_MIGRADOR_CONTRASENA: ${ASISTENTE_BD_MIGRADOR_CONTRASENA:?Falta ASISTENTE_BD_MIGRADOR_CONTRASENA en .env}
       ASISTENTE_TOKEN_EMISOR: ${ASISTENTE_TOKEN_EMISOR:?Falta ASISTENTE_TOKEN_EMISOR en .env}
       EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
       EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
-      # Opcionales, como en finanzas. Con ASISTENTE_PERFIL=ollama usa el Ollama de este equipo.
+      # Opcionales. Con ASISTENTE_PERFIL=ollama usa el Ollama instalado en este equipo, al que se
+      # llega desde el contenedor con el nombre host.docker.internal.
       SPRING_PROFILES_ACTIVE: ${ASISTENTE_PERFIL:-default}
       SMARTKASH_IA_OLLAMA_URL: http://host.docker.internal:11434
       SMARTKASH_IA_CONSENTIMIENTO:
+      SMARTKASH_IA_SUGERENCIAS_DIARIAS:
       SMARTKASH_IA_OLLAMA_MODELO:
       SMARTKASH_IA_TIEMPO_MAXIMO:
     extra_hosts:
+      # Docker Desktop ya conoce este nombre; en Linux hay que declararlo.
       - "host.docker.internal:host-gateway"
     ports:
       # Solo accesible desde este equipo, mientras no exista el gateway.

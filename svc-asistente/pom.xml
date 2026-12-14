@@ -11,7 +11,7 @@
 
     <artifactId>svc-asistente</artifactId>
     <name>Servicio de asistente</name>
-    <description>Resumen del mes en lenguaje sencillo</description>
+    <description>Resumen del mes y clasificacion de movimientos con IA</description>
 
     <properties>
         <!-- Spring AI 2.0.x es la linea que declara compatibilidad con Spring Boot 4.0.x y 4.1.x. -->
@@ -69,6 +69,27 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- Acceso a base de datos con JDBC (sin JPA) para el control de cuota diaria. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+
+        <!-- Migraciones: Flyway aplica los archivos SQL numerados al arrancar el servicio. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- Cliente de Ollama de Spring AI: habla con un modelo local por HTTP. Se usa el modulo,
              no el starter, para que nada se configure ni se conecte solo al arrancar: el cliente
              se crea unicamente cuando smartkash.ia.proveedor vale ollama. -->
@@ -87,6 +108,22 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Pruebas de integracion: un PostgreSQL real y desechable dentro de Docker. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

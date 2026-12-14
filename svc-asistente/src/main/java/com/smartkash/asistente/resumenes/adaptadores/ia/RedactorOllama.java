@@ -1,6 +1,6 @@
 package com.smartkash.asistente.resumenes.adaptadores.ia;
 
-import com.smartkash.asistente.resumenes.dominio.DepuradorDeTexto;
+import com.smartkash.asistente.ia.DepuradorDeTexto;
 import com.smartkash.asistente.resumenes.dominio.HechosDelMes;
 import com.smartkash.asistente.resumenes.dominio.PlantillaDeResumen;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;

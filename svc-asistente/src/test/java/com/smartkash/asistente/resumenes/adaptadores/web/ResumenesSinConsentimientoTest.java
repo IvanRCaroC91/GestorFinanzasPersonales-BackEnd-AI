@@ -2,6 +2,7 @@ package com.smartkash.asistente.resumenes.adaptadores.web;
 
 import com.smartkash.asistente.resumenes.puertos.LecturaDeFinanzas;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;
+import com.smartkash.asistente.PruebaConContenedores;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 403 con su código y no se llama ni al redactor ni a finanzas.
  */
 @SpringBootTest
-class ResumenesSinConsentimientoTest {
+class ResumenesSinConsentimientoTest extends PruebaConContenedores {
 
     @Autowired
     private WebApplicationContext contexto;

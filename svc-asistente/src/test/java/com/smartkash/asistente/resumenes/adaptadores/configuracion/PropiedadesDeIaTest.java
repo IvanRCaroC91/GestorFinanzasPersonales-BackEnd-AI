@@ -1,5 +1,6 @@
 package com.smartkash.asistente.resumenes.adaptadores.configuracion;
 
+import com.smartkash.asistente.ia.PropiedadesDeIa;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -18,26 +19,36 @@ class PropiedadesDeIaTest {
     @Test
     void acepta_una_configuracion_completa() {
         PropiedadesDeIa propiedades = new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO,
-                PropiedadesDeIa.Consentimiento.DENEGADO, TRES_SEGUNDOS);
+                PropiedadesDeIa.Consentimiento.DENEGADO, 10, TRES_SEGUNDOS);
 
         assertThat(propiedades.tiempoMaximo()).isEqualTo(TRES_SEGUNDOS);
+        assertThat(propiedades.sugerenciasDiarias()).isEqualTo(10);
     }
 
     @Test
     void sin_proveedor_o_sin_consentimiento_no_arranca() {
-        assertThatThrownBy(() -> new PropiedadesDeIa(null, PropiedadesDeIa.Consentimiento.DENEGADO, TRES_SEGUNDOS))
+        assertThatThrownBy(() -> new PropiedadesDeIa(null, PropiedadesDeIa.Consentimiento.DENEGADO,
+                10, TRES_SEGUNDOS))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("smartkash.ia.proveedor");
-        assertThatThrownBy(() -> new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO, null, TRES_SEGUNDOS))
+        assertThatThrownBy(() -> new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO, null,
+                10, TRES_SEGUNDOS))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("smartkash.ia.consentimiento");
+    }
+
+    @Test
+    void una_cuota_diaria_negativa_no_arranca() {
+        assertThatThrownBy(() -> new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO,
+                PropiedadesDeIa.Consentimiento.DENEGADO, -1, TRES_SEGUNDOS))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("sugerencias-diarias");
     }
 
     @Test
     void un_tiempo_maximo_no_positivo_no_arranca() {
         assertThatThrownBy(() -> new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO,
-                PropiedadesDeIa.Consentimiento.DENEGADO, Duration.ZERO))
+                PropiedadesDeIa.Consentimiento.DENEGADO, 10, Duration.ZERO))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("smartkash.ia.tiempo-maximo");
         assertThatThrownBy(() -> new PropiedadesDeIa(PropiedadesDeIa.Proveedor.SIMULADO,
-                PropiedadesDeIa.Consentimiento.DENEGADO, null))
+                PropiedadesDeIa.Consentimiento.DENEGADO, 10, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("smartkash.ia.tiempo-maximo");
     }
 }

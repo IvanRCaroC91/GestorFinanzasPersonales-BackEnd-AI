@@ -4,6 +4,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.smartkash.asistente.TokensDePrueba;
+import com.smartkash.asistente.PruebaConContenedores;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ import static org.junit.jupiter.params.provider.Arguments.argumentSet;
  * del rechazo.</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ValidacionDelTokenTest {
+class ValidacionDelTokenTest extends PruebaConContenedores {
 
     private static final String RUTA_INEXISTENTE = "/api/v1/ruta-inexistente";
 

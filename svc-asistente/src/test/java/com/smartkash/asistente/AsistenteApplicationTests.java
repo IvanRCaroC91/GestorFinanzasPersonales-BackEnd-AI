@@ -12,15 +12,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Comprueba que el servicio arranca por sí solo, sin base de datos ni servidor de Eureka. */
 @SpringBootTest
-class AsistenteApplicationTests {
+class AsistenteApplicationTests extends PruebaConContenedores {
 
     @Autowired
     private ApplicationContext contexto;
 
-    /** El contexto se crea sin ninguna conexión a base de datos. */
+    /** El servicio conecta a su base de datos y aplica las migraciones al arrancar. */
     @Test
-    void el_servicio_arranca_sin_base_de_datos() {
-        assertThat(contexto.getBeanNamesForType(DataSource.class)).isEmpty();
+    void el_servicio_arranca_con_base_de_datos() {
+        assertThat(contexto.getBeanNamesForType(DataSource.class)).hasSize(1);
     }
 
     /** Las pruebas no intentan registrarse en ningún servidor de descubrimiento. */

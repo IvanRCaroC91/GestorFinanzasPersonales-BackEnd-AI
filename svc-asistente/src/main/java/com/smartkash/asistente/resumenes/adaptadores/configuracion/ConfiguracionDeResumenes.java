@@ -1,5 +1,6 @@
 package com.smartkash.asistente.resumenes.adaptadores.configuracion;
 
+import com.smartkash.asistente.ia.PropiedadesDeIa;
 import com.smartkash.asistente.resumenes.adaptadores.ia.RedactorOllama;
 import com.smartkash.asistente.resumenes.adaptadores.ia.RedactorSimulado;
 import com.smartkash.asistente.resumenes.aplicacion.GenerarResumenDelMes;
@@ -8,7 +9,6 @@ import com.smartkash.asistente.resumenes.puertos.LecturaDeFinanzas;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,7 +16,6 @@ import java.time.Clock;
 
 /** Configuración de Spring del resumen del mes, a partir de las propiedades {@code smartkash.ia}. */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(PropiedadesDeIa.class)
 class ConfiguracionDeResumenes {
 
     /** Con {@code ollama} usa el cliente que crea la configuración de Ollama; si no, el simulado. */

@@ -15,6 +15,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 class ArquitecturaTest {
 
     private static final String PAQUETE_SEGURIDAD = "com.smartkash.asistente.seguridad..";
+    private static final String PAQUETE_RESUMENES = "com.smartkash.asistente.resumenes..";
+    private static final String PAQUETE_CLASIFICACION = "com.smartkash.asistente.clasificacion..";
 
     /** Frameworks que las reglas de negocio no deben conocer. */
     private static final String[] FRAMEWORKS = {
@@ -67,8 +69,20 @@ class ArquitecturaTest {
     /** Las funcionalidades reciben el token ya validado y no dependen de las clases de seguridad. */
     @ArchTest
     static final ArchRule las_funcionalidades_no_dependen_de_la_seguridad =
-            noClasses().that().resideInAPackage("com.smartkash.asistente.resumenes..")
+            noClasses().that().resideInAnyPackage(PAQUETE_RESUMENES, PAQUETE_CLASIFICACION)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SEGURIDAD);
+
+    /** Las áreas de negocio no dependen entre sí: comparten únicamente el paquete común de IA. */
+    @ArchTest
+    static final ArchRule resumenes_no_depende_de_clasificacion =
+            noClasses().that().resideInAPackage(PAQUETE_RESUMENES)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_CLASIFICACION);
+
+    /** Las áreas de negocio no dependen entre sí: comparten únicamente el paquete común de IA. */
+    @ArchTest
+    static final ArchRule clasificacion_no_depende_de_resumenes =
+            noClasses().that().resideInAPackage(PAQUETE_CLASIFICACION)
+                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_RESUMENES);
 
     /** Las anotaciones de validación solo se usan en la entrada web, donde Spring las ejecuta. */
     @ArchTest

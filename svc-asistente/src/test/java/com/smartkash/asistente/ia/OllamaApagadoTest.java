@@ -2,6 +2,7 @@ package com.smartkash.asistente.ia;
 
 import com.smartkash.asistente.FinanzasFalso;
 import com.smartkash.asistente.OllamaFalso;
+import com.smartkash.asistente.PruebaConContenedores;
 import com.smartkash.asistente.resumenes.adaptadores.ia.RedactorOllama;
 import com.smartkash.asistente.resumenes.puertos.RedactorDeResumen;
 import org.junit.jupiter.api.AfterAll;
@@ -36,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "smartkash.ia.proveedor=ollama",
         "smartkash.ia.consentimiento=concedido",
         "smartkash.ia.tiempo-maximo=5s"})
-class OllamaApagadoTest {
+class OllamaApagadoTest extends PruebaConContenedores {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 

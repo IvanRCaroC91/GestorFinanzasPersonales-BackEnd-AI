@@ -12,15 +12,11 @@ public enum MotivoDeSugerencia {
     RESPUESTA_DEL_PROVEEDOR(true),
     /** El usuario no tiene categorías del tipo del movimiento. */
     SIN_CANDIDATAS(false),
-    /** El usuario no autorizó el uso de IA, o no se pudo comprobar. */
-    SIN_CONSENTIMIENTO(false),
-    /** El usuario agotó su cuota diaria de solicitudes a la IA. */
-    CUOTA_AGOTADA(false),
-    /** El proveedor no encontró ninguna categoría adecuada. */
+    /** El asistente no encontró ninguna categoría adecuada o no aplicó IA. */
     SIN_RESPUESTA_DEL_PROVEEDOR(false),
-    /** El proveedor respondió algo fuera de las candidatas o con una confianza imposible. */
+    /** El asistente respondió una categoría ajena a las enviadas o una confianza imposible. */
     RESPUESTA_DESCARTADA(false),
-    /** El proveedor falló o no respondió dentro del tiempo máximo. */
+    /** El asistente falló o no respondió dentro del tiempo máximo. */
     FALLO_DEL_PROVEEDOR(false);
 
     private final boolean conCategoria;

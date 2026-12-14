@@ -8,7 +8,7 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 - `eureka`: servidor de descubrimiento privado, donde los servicios se registran por su nombre.
 - `svc-identidad`: registro, verificación del correo, inicio de sesión y tokens de acceso.
 - `svc-finanzas`: cuentas, categorías, movimientos, presupuestos, metas e informes.
-- `svc-asistente`: resumen del mes en lenguaje sencillo, con las cifras que lee de `svc-finanzas`.
+- `svc-asistente`: resumen del mes en lenguaje sencillo (con las cifras de `svc-finanzas`) y clasificación de movimientos con IA.
 
 ## Compilar
 ./mvnw verify
@@ -90,7 +90,7 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
 3. **Levanta los contenedores** (PostgreSQL 18, Mailpit, Eureka, identidad, finanzas y asistente): `docker compose up -d`
-   La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
+   La primera vez se crean las bases `identidad`, `finanzas` y `asistente`, cada una con sus dos usuarios: el
    que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos. También se
    construyen las imágenes de Eureka y de los tres servicios, que tarda más porque descarga las librerías.
    Si la descarga falla por un corte de red, repite el comando.
@@ -165,23 +165,23 @@ explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
     docker compose stop svc-finanzas
     ./mvnw -pl svc-finanzas spring-boot:run
 
-**Para usar un modelo local con Ollama**, instalado en tu equipo:
-- En Docker, pon `FINANZAS_PERFIL=ollama` en el `.env` y ejecuta `docker compose up -d`.
-- Con Maven, añade `-Dspring-boot.run.profiles=ollama` al final del comando.
+Para las sugerencias de categoría con IA, `svc-finanzas` llama a `svc-asistente` en `FINANZAS_ASISTENTE_URL` (si el asistente está apagado o tarda, finanzas sigue respondiendo con la regla del comercio o `NINGUNA`). Si el asistente usa Ollama, sube `FINANZAS_ASISTENTE_TIEMPO_LECTURA=65s` en tu `.env`.
 
 ## Arranque local del servicio de asistente
 
 `docker compose up -d` también lo arranca, con las variables `ASISTENTE_*` y `EUREKA_*` del mismo
-`.env`. Queda escuchando en `http://localhost:8084`, accesible solo desde tu equipo. No usa base de
-datos: para generar el resumen pide las cifras a finanzas, que también debe estar arrancado. Si
-finanzas no responde, el resumen contesta 503.
+`.env`. Queda escuchando en `http://localhost:8084`, accesible solo desde tu equipo. Usa su propia
+base de datos (`asistente`) para controlar la cuota diaria de IA; para el resumen pide las cifras a
+finanzas, que también debe estar arrancado (si finanzas no responde, el resumen contesta 503).
 
 | Ruta | Acceso | Qué hace |
 |---|---|---|
 | `POST /api/v1/asistente/resumenes` | Token de acceso | Genera el resumen del mes. |
+| `POST /interno/clasificar` | Token de acceso | Clasifica un movimiento entre categorías candidatas (uso interno desde finanzas). |
 
-El resumen exige el consentimiento de uso de IA, que por defecto está denegado (403). Para probarlo,
-pon `SMARTKASH_IA_CONSENTIMIENTO=concedido` en el `.env`.
+Tanto el resumen (403 si falta) como la clasificación (origen `NINGUNA` si falta) exigen el
+consentimiento de uso de IA, que por defecto está denegado. Para probarlo, pon
+`SMARTKASH_IA_CONSENTIMIENTO=concedido` en el `.env`.
 
 Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-asistente`.
 
@@ -191,8 +191,9 @@ explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
     docker compose stop svc-asistente
     ./mvnw -pl svc-asistente spring-boot:run
 
-**Para usar un modelo local con Ollama**, igual que en finanzas: en Docker, pon
-`ASISTENTE_PERFIL=ollama` en el `.env`; con Maven, añade `-Dspring-boot.run.profiles=ollama`.
+**Para usar un modelo local con Ollama**, en Docker pon `ASISTENTE_PERFIL=ollama` (y
+`FINANZAS_ASISTENTE_TIEMPO_LECTURA=65s`) en el `.env`; con Maven, añade
+`-Dspring-boot.run.profiles=ollama` al final del comando.
 
 ## Puertos en local
 
@@ -217,7 +218,7 @@ credenciales, y solo responden el estado (`{"status":"UP"}`):
 | Ruta | Qué indica |
 |---|---|
 | `GET /actuator/health/liveness` | El servicio está vivo. |
-| `GET /actuator/health/readiness` | Puede atender peticiones. En identidad y finanzas incluye la base de datos. |
+| `GET /actuator/health/readiness` | Puede atender peticiones. En identidad, finanzas y asistente incluye la base de datos. |
 
 Las demás rutas de supervisión están cerradas.
 
