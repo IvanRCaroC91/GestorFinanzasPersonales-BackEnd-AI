@@ -8,7 +8,7 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 - `eureka`: servidor de descubrimiento privado, donde los servicios se registran por su nombre.
 - `svc-identidad`: registro, verificación del correo, inicio de sesión y tokens de acceso.
 - `svc-finanzas`: cuentas, categorías, movimientos, presupuestos, metas e informes.
-- `svc-asistente`: asistente del usuario. De momento solo valida el token y se registra en Eureka.
+- `svc-asistente`: resumen del mes en lenguaje sencillo, con las cifras que lee de `svc-finanzas`.
 
 ## Compilar
 ./mvnw verify
@@ -173,7 +173,15 @@ explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
 
 `docker compose up -d` también lo arranca, con las variables `ASISTENTE_*` y `EUREKA_*` del mismo
 `.env`. Queda escuchando en `http://localhost:8084`, accesible solo desde tu equipo. No usa base de
-datos y todavía no tiene rutas propias: solo responden sin token las dos de salud.
+datos: para generar el resumen pide las cifras a finanzas, que también debe estar arrancado. Si
+finanzas no responde, el resumen contesta 503.
+
+| Ruta | Acceso | Qué hace |
+|---|---|---|
+| `POST /api/v1/asistente/resumenes` | Token de acceso | Genera el resumen del mes. |
+
+El resumen exige el consentimiento de uso de IA, que por defecto está denegado (403). Para probarlo,
+pon `SMARTKASH_IA_CONSENTIMIENTO=concedido` en el `.env`.
 
 Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-asistente`.
 
@@ -182,6 +190,9 @@ explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
 
     docker compose stop svc-asistente
     ./mvnw -pl svc-asistente spring-boot:run
+
+**Para usar un modelo local con Ollama**, igual que en finanzas: en Docker, pon
+`ASISTENTE_PERFIL=ollama` en el `.env`; con Maven, añade `-Dspring-boot.run.profiles=ollama`.
 
 ## Puertos en local
 

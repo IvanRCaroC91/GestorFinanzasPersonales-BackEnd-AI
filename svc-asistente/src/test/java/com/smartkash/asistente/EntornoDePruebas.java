@@ -25,7 +25,8 @@ public class EntornoDePruebas
         Map<String, Object> valores = Map.of(
                 "eureka.client.enabled", "false",
                 "ASISTENTE_JWKS_URI", "http://identidad.pruebas.invalid/.well-known/jwks.json",
-                "ASISTENTE_TOKEN_EMISOR", TokensDePrueba.EMISOR);
+                "ASISTENTE_TOKEN_EMISOR", TokensDePrueba.EMISOR,
+                "ASISTENTE_FINANZAS_URL", "http://finanzas.pruebas.invalid");
         contexto.getEnvironment().getPropertySources()
                 .addFirst(new MapPropertySource("entorno-de-pruebas", valores));
     }

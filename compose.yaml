@@ -184,7 +184,7 @@ services:
       # Solo accesible desde este equipo, mientras no exista el gateway.
       - "127.0.0.1:${FINANZAS_PUERTO:-8082}:8082"
 
-  # Servicio de asistente. No tiene base de datos.
+  # Servicio de asistente: redacta el resumen del mes con las cifras de finanzas. No tiene base de datos.
   # Tras cambiar el código:   docker compose up -d --build svc-asistente
   svc-asistente:
     <<: *servicio-protegido
@@ -196,6 +196,9 @@ services:
     image: smartkash/svc-asistente:local
     mem_limit: 768m
     depends_on:
+      # De finanzas lee las cifras del resumen.
+      svc-finanzas:
+        condition: service_healthy
       # De identidad descarga las claves públicas para comprobar los tokens.
       svc-identidad:
         condition: service_healthy
@@ -204,10 +207,19 @@ services:
     environment:
       # Direcciones internas de Docker, como en identidad.
       ASISTENTE_JWKS_URI: http://svc-identidad:8081/.well-known/jwks.json
+      ASISTENTE_FINANZAS_URL: http://svc-finanzas:8082
       EUREKA_HOST: eureka
       ASISTENTE_TOKEN_EMISOR: ${ASISTENTE_TOKEN_EMISOR:?Falta ASISTENTE_TOKEN_EMISOR en .env}
       EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
       EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+      # Opcionales, como en finanzas. Con ASISTENTE_PERFIL=ollama usa el Ollama de este equipo.
+      SPRING_PROFILES_ACTIVE: ${ASISTENTE_PERFIL:-default}
+      SMARTKASH_IA_OLLAMA_URL: http://host.docker.internal:11434
+      SMARTKASH_IA_CONSENTIMIENTO:
+      SMARTKASH_IA_OLLAMA_MODELO:
+      SMARTKASH_IA_TIEMPO_MAXIMO:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # Solo accesible desde este equipo, mientras no exista el gateway.
       - "127.0.0.1:${ASISTENTE_PUERTO:-8084}:8084"

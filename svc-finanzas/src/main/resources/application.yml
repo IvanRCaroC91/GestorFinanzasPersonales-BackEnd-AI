@@ -94,8 +94,7 @@ finanzas:
 # - consentimiento: respuesta fija mientras el servicio de identidad no publique el consentimiento de cada usuario.
 #   «denegado» (por defecto) impide que cualquier dato llegue a la IA; «concedido» solo para pruebas y demostraciones.
 # - sugerencias-diarias: solicitudes al proveedor por usuario y día (0 desactiva la IA).
-# - tiempo-maximo: espera máxima por la respuesta del proveedor; si se supera, no hay sugerencia y el resumen
-#   usa la plantilla.
+# - tiempo-maximo: espera máxima por la respuesta del proveedor; si se supera, no hay sugerencia.
 # - ollama.url y ollama.modelo: dónde escucha Ollama y qué modelo usar. Solo se leen con el proveedor «ollama».
 smartkash:
   ia:

@@ -2,15 +2,12 @@ package com.smartkash.finanzas.ia;
 
 import com.smartkash.finanzas.OllamaFalso;
 import com.smartkash.finanzas.PruebaConContenedores;
-import com.smartkash.finanzas.asistente.adaptadores.ia.RedactorOllama;
-import com.smartkash.finanzas.asistente.puertos.RedactorDeResumen;
 import com.smartkash.finanzas.sugerencias.adaptadores.ia.ProveedorOllama;
 import com.smartkash.finanzas.sugerencias.puertos.ProveedorDeSugerencias;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,12 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Con el proveedor Ollama elegido y Ollama apagado, el servicio arranca igual y los dos
- * endpoints de IA responden sin error 500: la sugerencia sale vacía y el resumen usa la
- * plantilla.
+ * Con el proveedor Ollama elegido y Ollama apagado, el servicio arranca igual y la
+ * sugerencia sale vacía, sin error 500.
  */
 @SpringBootTest(properties = {
         "smartkash.ia.proveedor=ollama",
@@ -60,9 +55,8 @@ class OllamaApagadoTest extends PruebaConContenedores {
     }
 
     @Test
-    void arranca_con_los_adaptadores_de_ollama() {
+    void arranca_con_el_adaptador_de_ollama() {
         assertThat(contexto.getBean(ProveedorDeSugerencias.class)).isInstanceOf(ProveedorOllama.class);
-        assertThat(contexto.getBean(RedactorDeResumen.class)).isInstanceOf(RedactorOllama.class);
     }
 
     @Test
@@ -75,15 +69,6 @@ class OllamaApagadoTest extends PruebaConContenedores {
 
         assertThat(resultado.getResponse().getStatus()).isEqualTo(200);
         assertThat(cuerpo(resultado).get("origen").asString()).isEqualTo("NINGUNA");
-    }
-
-    @Test
-    void el_resumen_responde_201_con_la_plantilla() throws Exception {
-        MvcResult resultado = mvc.perform(post("/api/v1/asistente/resumenes").with(tokenDe(ana))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"mes\":\"2026-11\"}")).andReturn();
-
-        assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
-        assertThat(cuerpo(resultado).get("origen").asString()).isEqualTo("PLANTILLA");
     }
 
     private static RequestPostProcessor tokenDe(UUID usuario) {

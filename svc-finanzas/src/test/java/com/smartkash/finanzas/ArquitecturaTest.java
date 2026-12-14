@@ -49,12 +49,11 @@ class ArquitecturaTest {
     private static final String PAQUETE_INFORMES = "com.smartkash.finanzas.informes..";
     private static final String PAQUETE_METAS = "com.smartkash.finanzas.metas..";
     private static final String PAQUETE_SUGERENCIAS = "com.smartkash.finanzas.sugerencias..";
-    private static final String PAQUETE_ASISTENTE = "com.smartkash.finanzas.asistente..";
 
     /** Todas las funcionalidades del servicio. */
     private static final String[] FUNCIONALIDADES = {
             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS, PAQUETE_INFORMES,
-            PAQUETE_METAS, PAQUETE_SUGERENCIAS, PAQUETE_ASISTENTE};
+            PAQUETE_METAS, PAQUETE_SUGERENCIAS};
 
     private static final String PAQUETE_PERSISTENCIA_CATEGORIAS =
             "com.smartkash.finanzas.categorias.adaptadores.persistencia";
@@ -336,47 +335,4 @@ class ArquitecturaTest {
                             PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
                             PAQUETE_INFORMES, PAQUETE_METAS)
                     .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
-
-    /**
-     * El depurador de texto de sugerencias, que quita correos, teléfonos y números largos. Es lo
-     * único que el asistente puede usar de sugerencias, para depurar los nombres de categoría
-     * antes de enviarlos a un modelo.
-     */
-    private static final DescribedPredicate<JavaClass> DEPURADOR_DE_TEXTO =
-            name("com.smartkash.finanzas.sugerencias.dominio.DepuradorDeTexto").forSubtype();
-
-    /**
-     * El asistente solo lee: usa de informes su puerto de lectura y su dominio, y no usa ninguna
-     * otra funcionalidad, salvo el depurador de texto de sugerencias.
-     */
-    @ArchTest
-    static final ArchRule asistente_solo_lee_informes_por_su_puerto =
-            noClasses().that().resideInAPackage(PAQUETE_ASISTENTE)
-                    .should().dependOnClassesThat(resideInAnyPackage(
-                            "com.smartkash.finanzas.informes.aplicacion..",
-                            "com.smartkash.finanzas.informes.adaptadores..",
-                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
-                            PAQUETE_METAS)
-                            .or(resideInAPackage(PAQUETE_SUGERENCIAS).and(not(DEPURADOR_DE_TEXTO))));
-
-    /**
-     * El dominio, el caso de uso y los puertos del asistente no usan nada de sugerencias: el
-     * depurador solo lo usan los adaptadores que hablan con un modelo.
-     */
-    @ArchTest
-    static final ArchRule el_negocio_del_asistente_no_conoce_sugerencias =
-            noClasses().that().resideInAnyPackage(
-                            "com.smartkash.finanzas.asistente.dominio..",
-                            "com.smartkash.finanzas.asistente.aplicacion..",
-                            "com.smartkash.finanzas.asistente.puertos..")
-                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_SUGERENCIAS);
-
-
-    /** Ninguna otra funcionalidad usa clases del asistente. */
-    @ArchTest
-    static final ArchRule ninguna_funcionalidad_depende_del_asistente =
-            noClasses().that().resideInAnyPackage(
-                            PAQUETE_CUENTAS, PAQUETE_CATEGORIAS, PAQUETE_PRESUPUESTOS, PAQUETE_MOVIMIENTOS,
-                            PAQUETE_INFORMES, PAQUETE_METAS, PAQUETE_SUGERENCIAS)
-                    .should().dependOnClassesThat().resideInAPackage(PAQUETE_ASISTENTE);
 }

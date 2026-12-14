@@ -59,3 +59,26 @@ asistente:
   seguridad:
     jwks-uri: ${ASISTENTE_JWKS_URI:}
     emisor: ${ASISTENTE_TOKEN_EMISOR:}
+
+  # Servicio de finanzas, del que se leen las cifras del resumen. El tiempo de lectura es la espera
+  # máxima por cada respuesta.
+  finanzas:
+    url: ${ASISTENTE_FINANZAS_URL:}
+    tiempo-conexion: 1s
+    tiempo-lectura: 3s
+
+# Resumen del mes con IA. Ningún valor es secreto; todos se pueden cambiar por variable de entorno.
+# - proveedor: «simulado» (por defecto) no sale del servicio; «ollama» usa un modelo local. El perfil
+#   «ollama» (application-ollama.yml) lo elige con un tiempo máximo realista.
+# - consentimiento: respuesta fija mientras el servicio de identidad no publique el de cada usuario.
+#   «denegado» (por defecto) impide generar el resumen; «concedido» solo para pruebas y demostraciones.
+# - tiempo-maximo: espera máxima por el texto del proveedor; si se supera, se usa la plantilla.
+# - ollama.url y ollama.modelo: solo se leen con el proveedor «ollama».
+smartkash:
+  ia:
+    proveedor: ${SMARTKASH_IA_PROVEEDOR:simulado}
+    consentimiento: ${SMARTKASH_IA_CONSENTIMIENTO:denegado}
+    tiempo-maximo: ${SMARTKASH_IA_TIEMPO_MAXIMO:3s}
+    ollama:
+      url: ${SMARTKASH_IA_OLLAMA_URL:http://localhost:11434}
+      modelo: ${SMARTKASH_IA_OLLAMA_MODELO:qwen2.5:3b}
