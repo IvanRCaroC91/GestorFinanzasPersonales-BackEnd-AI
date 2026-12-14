@@ -1,0 +1,9 @@
+# Perfil para usar un modelo local con Ollama: se activa con --spring.profiles.active=ollama.
+# - proveedor: ollama, en lugar del simulado.
+# - tiempo-maximo: 60 s. Sin GPU, un modelo pequeño tarda varios segundos en responder; con los 3 s
+#   por defecto casi todas las respuestas llegarían tarde y saldría siempre la plantilla.
+# La dirección y el modelo se cambian con SMARTKASH_IA_OLLAMA_URL y SMARTKASH_IA_OLLAMA_MODELO.
+smartkash:
+  ia:
+    proveedor: ollama
+    tiempo-maximo: ${SMARTKASH_IA_TIEMPO_MAXIMO:60s}

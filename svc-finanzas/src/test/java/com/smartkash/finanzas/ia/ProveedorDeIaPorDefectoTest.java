@@ -1,8 +1,6 @@
 package com.smartkash.finanzas.ia;
 
 import com.smartkash.finanzas.PruebaConContenedores;
-import com.smartkash.finanzas.asistente.adaptadores.ia.RedactorSimulado;
-import com.smartkash.finanzas.asistente.puertos.RedactorDeResumen;
 import com.smartkash.finanzas.sugerencias.adaptadores.ia.ProveedorSimulado;
 import com.smartkash.finanzas.sugerencias.puertos.ProveedorDeSugerencias;
 import org.junit.jupiter.api.Test;
@@ -24,9 +22,8 @@ class ProveedorDeIaPorDefectoTest extends PruebaConContenedores {
     private ApplicationContext contexto;
 
     @Test
-    void por_defecto_se_usan_los_proveedores_simulados_y_no_existe_cliente_de_ollama() {
+    void por_defecto_se_usa_el_proveedor_simulado_y_no_existe_cliente_de_ollama() {
         assertThat(contexto.getBean(ProveedorDeSugerencias.class)).isInstanceOf(ProveedorSimulado.class);
-        assertThat(contexto.getBean(RedactorDeResumen.class)).isInstanceOf(RedactorSimulado.class);
         assertThat(contexto.getBeansOfType(ChatModel.class)).isEmpty();
     }
 }

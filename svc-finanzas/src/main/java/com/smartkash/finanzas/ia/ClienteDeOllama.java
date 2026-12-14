@@ -14,11 +14,11 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * Crea el cliente de chat de Spring AI que habla con Ollama por HTTP. Lo usan los adaptadores de
- * IA de sugerencias y del asistente; el dominio y los casos de uso no lo conocen.
+ * Crea el cliente de chat de Spring AI que habla con Ollama por HTTP. Lo usa el adaptador
+ * de IA de sugerencias; el dominio y los casos de uso no lo conocen.
  *
  * <p>Reglas: temperatura baja ({@value #TEMPERATURA}) para respuestas estables; sin reintentos,
- * porque el caso de uso ya tiene su plan B (sin sugerencia o plantilla); la conexión se abandona
+ * porque el caso de uso ya tiene su plan B (responder sin sugerencia); la conexión se abandona
  * a los {@value #SEGUNDOS_PARA_CONECTAR} segundos y la lectura al tiempo máximo. Crear el cliente
  * no conecta con Ollama: el servicio arranca aunque Ollama esté apagado.</p>
  */
