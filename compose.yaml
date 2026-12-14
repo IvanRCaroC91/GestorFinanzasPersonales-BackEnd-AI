@@ -1,7 +1,7 @@
 # SOLO PARA DESARROLLO LOCAL. No usar este archivo para desplegar.
 #
 # Levanta en tu equipo un PostgreSQL 18, un buzón de correo de pruebas (Mailpit), el servidor de
-# descubrimiento (Eureka) y los servicios de identidad y de finanzas.
+# descubrimiento (Eureka) y los servicios de identidad, de finanzas y de asistente.
 # No contiene ninguna contraseña: todas se leen del archivo .env, que no se sube al
 # repositorio. Copia .env.ejemplo como .env y cambia los valores antes de arrancar.
 #
@@ -183,6 +183,34 @@ services:
     ports:
       # Solo accesible desde este equipo, mientras no exista el gateway.
       - "127.0.0.1:${FINANZAS_PUERTO:-8082}:8082"
+
+  # Servicio de asistente. No tiene base de datos.
+  # Tras cambiar el código:   docker compose up -d --build svc-asistente
+  svc-asistente:
+    <<: *servicio-protegido
+    build:
+      context: .
+      args:
+        MODULO: svc-asistente
+        PUERTO: 8084
+    image: smartkash/svc-asistente:local
+    mem_limit: 768m
+    depends_on:
+      # De identidad descarga las claves públicas para comprobar los tokens.
+      svc-identidad:
+        condition: service_healthy
+      eureka:
+        condition: service_healthy
+    environment:
+      # Direcciones internas de Docker, como en identidad.
+      ASISTENTE_JWKS_URI: http://svc-identidad:8081/.well-known/jwks.json
+      EUREKA_HOST: eureka
+      ASISTENTE_TOKEN_EMISOR: ${ASISTENTE_TOKEN_EMISOR:?Falta ASISTENTE_TOKEN_EMISOR en .env}
+      EUREKA_USUARIO: ${EUREKA_USUARIO:?Falta EUREKA_USUARIO en .env}
+      EUREKA_CONTRASENA: ${EUREKA_CONTRASENA:?Falta EUREKA_CONTRASENA en .env}
+    ports:
+      # Solo accesible desde este equipo, mientras no exista el gateway.
+      - "127.0.0.1:${ASISTENTE_PUERTO:-8084}:8084"
 
 # Archivos secretos de este equipo que se entregan a un contenedor, en solo lectura y sin
 # copiarlos a su imagen.

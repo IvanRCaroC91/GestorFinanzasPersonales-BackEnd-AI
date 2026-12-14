@@ -8,6 +8,7 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 - `eureka`: servidor de descubrimiento privado, donde los servicios se registran por su nombre.
 - `svc-identidad`: registro, verificación del correo, inicio de sesión y tokens de acceso.
 - `svc-finanzas`: cuentas, categorías, movimientos, presupuestos, metas e informes.
+- `svc-asistente`: asistente del usuario. De momento solo valida el token y se registra en Eureka.
 
 ## Compilar
 ./mvnw verify
@@ -29,17 +30,17 @@ pruebas. Todos los comandos se lanzan desde la raíz del repositorio.
 2. Copia `.env.ejemplo` como `.env` y cambia cada `cambiar-esto`. En
    `IDENTIDAD_CLAVE_FIRMA_RUTA` pon la ruta de la clave, con `/` también en Windows.
 
-**Cada vez:** un solo comando levanta PostgreSQL, Mailpit, Eureka, identidad y finanzas.
+**Cada vez:** un solo comando levanta PostgreSQL, Mailpit, Eureka, identidad, finanzas y asistente.
 
     docker compose up -d
 
 La primera vez tarda varios minutos, porque construye las imágenes. Después, cada servicio espera a
 que estén listos los que necesita, y el comando termina cuando ha arrancado el último.
 
-Para comprobarlo, ejecuta `docker compose ps`: Eureka, identidad, finanzas y PostgreSQL deben
+Para comprobarlo, ejecuta `docker compose ps`: Eureka, identidad, finanzas, asistente y PostgreSQL deben
 aparecer como `healthy` (sanos). `starting` significa que aún arrancan, y `unhealthy`, que no
 responden o que no llegan a su base de datos; en ese caso mira sus mensajes con
-`docker compose logs -f svc-identidad` (o `svc-finanzas`). Para detenerlo todo:
+`docker compose logs -f svc-identidad` (o `svc-finanzas`, `svc-asistente`). Para detenerlo todo:
 `docker compose down`.
 
 `docker compose up -d` usa las imágenes ya construidas. Si cambia el código (por ejemplo, tras un
@@ -88,10 +89,10 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    - No pongas comillas alrededor de los valores: formarían parte del valor.
    - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
-3. **Levanta los contenedores** (PostgreSQL 18, Mailpit, Eureka, identidad y finanzas): `docker compose up -d`
+3. **Levanta los contenedores** (PostgreSQL 18, Mailpit, Eureka, identidad, finanzas y asistente): `docker compose up -d`
    La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
    que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos. También se
-   construyen las imágenes de Eureka y de los dos servicios, que tarda más porque descarga las librerías.
+   construyen las imágenes de Eureka y de los tres servicios, que tarda más porque descarga las librerías.
    Si la descarga falla por un corte de red, repite el comando.
 
 4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Sus rutas
@@ -168,6 +169,20 @@ explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
 - En Docker, pon `FINANZAS_PERFIL=ollama` en el `.env` y ejecuta `docker compose up -d`.
 - Con Maven, añade `-Dspring-boot.run.profiles=ollama` al final del comando.
 
+## Arranque local del servicio de asistente
+
+`docker compose up -d` también lo arranca, con las variables `ASISTENTE_*` y `EUREKA_*` del mismo
+`.env`. Queda escuchando en `http://localhost:8084`, accesible solo desde tu equipo. No usa base de
+datos y todavía no tiene rutas propias: solo responden sin token las dos de salud.
+
+Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-asistente`.
+
+**Mientras programas**, arráncalo con Maven (con las librerías compartidas ya instaladas, como se
+explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
+
+    docker compose stop svc-asistente
+    ./mvnw -pl svc-asistente spring-boot:run
+
 ## Puertos en local
 
 Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que choquen.
@@ -177,6 +192,7 @@ Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que 
 | gateway (aún no existe) | `8080` |
 | `svc-identidad` | `8081` (variable `IDENTIDAD_PUERTO`) |
 | `svc-finanzas` | `8082` (variable `FINANZAS_PUERTO`) |
+| `svc-asistente` | `8084` (variable `ASISTENTE_PUERTO`) |
 | `eureka` | `8761` |
 | PostgreSQL del contenedor | `5433` (variable `POSTGRES_PUERTO_LOCAL`) |
 | Mailpit: SMTP y página web | `1025` y `8025` |
@@ -184,7 +200,7 @@ Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que 
 
 ## Salud de los servicios
 
-Eureka, identidad y finanzas tienen dos rutas para saber cómo están. Docker las consulta sin
+Eureka, identidad, finanzas y asistente tienen dos rutas para saber cómo están. Docker las consulta sin
 credenciales, y solo responden el estado (`{"status":"UP"}`):
 
 | Ruta | Qué indica |

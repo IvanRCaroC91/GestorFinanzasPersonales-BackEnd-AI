@@ -1,0 +1,61 @@
+server:
+  # Puerto propio del servicio. Se puede cambiar con una variable.
+  port: ${ASISTENTE_PUERTO:8084}
+
+spring:
+  application:
+    # Nombre con el que el servicio se registra en Eureka.
+    name: svc-asistente
+
+  # Solo para el desarrollo local: lee el .env de la raíz del repositorio. Se busca en dos sitios
+  # porque "spring-boot:run" ejecuta dentro del módulo y "java -jar", en la raíz. Es opcional: en
+  # las pruebas y en producción las variables llegan del entorno, que manda sobre el archivo.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
+
+  threads:
+    virtual:
+      enabled: true
+
+  # Una petición con campos que el servicio no espera se rechaza en lugar de ignorarlos.
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+# Supervisión (Actuator). Solo se publica el estado, sin detalles ni componentes. Docker consulta
+# sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones. No depende de Eureka: si falla, el
+#   servicio sigue siendo útil.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState
+
+# Registro en el servidor de descubrimiento (Eureka). Si no responde, el servicio arranca
+# igualmente y reintenta en segundo plano.
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_USUARIO}:${EUREKA_CONTRASENA}@${EUREKA_HOST:localhost}:8761/eureka/
+
+# Validación de los tokens: dónde se descargan las claves públicas y qué emisor se exige, que debe
+# ser idéntico al que configura el servicio de identidad. Sin ellos, el servicio no arranca.
+asistente:
+  seguridad:
+    jwks-uri: ${ASISTENTE_JWKS_URI:}
+    emisor: ${ASISTENTE_TOKEN_EMISOR:}
