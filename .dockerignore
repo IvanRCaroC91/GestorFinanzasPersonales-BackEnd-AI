@@ -1,0 +1,19 @@
+# Lo que NO se envía a Docker al construir las imágenes.
+
+# Secretos: nunca deben acabar dentro de una imagen.
+.env
+.env.*
+**/*.pem
+**/*.key
+
+# Lo que no hace falta para compilar. Sin esto, cualquier cambio en ellos obligaría a recompilar.
+**/target
+.git
+.idea
+.vscode
+docs
+infra/postgres
+infra/postman
+compose.yaml
+Dockerfile
+*.md

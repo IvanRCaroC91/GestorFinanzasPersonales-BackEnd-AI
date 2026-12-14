@@ -7,6 +7,7 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 - `nucleo-web`: errores RFC 9457 e idempotencia.
 - `eureka`: servidor de descubrimiento privado, donde los servicios se registran por su nombre.
 - `svc-identidad`: registro, verificación del correo, inicio de sesión y tokens de acceso.
+- `svc-finanzas`: cuentas, categorías, movimientos, presupuestos, metas e informes.
 
 ## Compilar
 ./mvnw verify
@@ -14,6 +15,37 @@ Backend del Gestor de Finanzas Personales (TFM UNIR). Maven multimódulo con Jav
 Las pruebas de integración arrancan PostgreSQL y Mailpit en Docker con Testcontainers, así que
 necesitan Docker Desktop abierto. No hace falta ningún archivo `.env` ni ninguna clave: las
 pruebas generan las suyas.
+
+## Arranque rápido
+
+Solo necesitas Docker Desktop abierto: los servicios se compilan y se ejecutan dentro de Docker.
+Java (JDK 25, con `JAVA_HOME` apuntando a él) hace falta únicamente para programar o ejecutar las
+pruebas. Todos los comandos se lanzan desde la raíz del repositorio.
+
+**Solo la primera vez:**
+
+1. Crea la clave de firma, fuera del repositorio (en Windows, desde Git Bash):
+   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out <ruta-fuera-del-repo>/firma.pem`
+2. Copia `.env.ejemplo` como `.env` y cambia cada `cambiar-esto`. En
+   `IDENTIDAD_CLAVE_FIRMA_RUTA` pon la ruta de la clave, con `/` también en Windows.
+
+**Cada vez:** un solo comando levanta PostgreSQL, Mailpit, Eureka, identidad y finanzas.
+
+    docker compose up -d
+
+La primera vez tarda varios minutos, porque construye las imágenes. Después, cada servicio espera a
+que estén listos los que necesita, y el comando termina cuando ha arrancado el último.
+
+Para comprobarlo, ejecuta `docker compose ps`: Eureka, identidad, finanzas y PostgreSQL deben
+aparecer como `healthy` (sanos). `starting` significa que aún arrancan, y `unhealthy`, que no
+responden o que no llegan a su base de datos; en ese caso mira sus mensajes con
+`docker compose logs -f svc-identidad` (o `svc-finanzas`). Para detenerlo todo:
+`docker compose down`.
+
+`docker compose up -d` usa las imágenes ya construidas. Si cambia el código (por ejemplo, tras un
+`git pull`), reconstrúyelas con `docker compose up -d --build`.
+
+Las secciones siguientes explican cada paso con detalle.
 
 ## Arranque local del servicio de identidad
 
@@ -50,30 +82,51 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
    Si falta alguna, el servicio no arranca y el error dice cuál. Las credenciales de Eureka
    viven solo en tu `.env`: nunca se escriben en el repositorio.
 
-3. **Levanta PostgreSQL 18 y Mailpit:** `docker compose up -d`
-   La primera vez se crean la base `identidad` y sus dos usuarios: el que crea las tablas y
-   el que usa el servicio, que solo puede leer y escribir datos.
+   Eureka y los servicios leen el `.env` por sí mismos con el formato `.properties`, así que:
+   - Escribe las rutas con `/` también en Windows (`C:/claves/firma.pem`): la barra `\` es un
+     carácter especial en ese formato y se perdería.
+   - No pongas comillas alrededor de los valores: formarían parte del valor.
+   - Una variable definida en el sistema o en la terminal manda sobre la del `.env`.
 
-4. **Arranca Eureka** (opcional: identidad arranca igualmente sin él y reintenta el registro en
-   segundo plano), en una ventana de PowerShell aparte, con las variables `EUREKA_USUARIO` y
-   `EUREKA_CONTRASENA` de tu `.env` cargadas en esa ventana:
+3. **Levanta los contenedores** (PostgreSQL 18, Mailpit, Eureka, identidad y finanzas): `docker compose up -d`
+   La primera vez se crean las bases `identidad` y `finanzas`, cada una con sus dos usuarios: el
+   que crea las tablas y el que usa el servicio, que solo puede leer y escribir datos. También se
+   construyen las imágenes de Eureka y de los dos servicios, que tarda más porque descarga las librerías.
+   Si la descarga falla por un corte de red, repite el comando.
 
+4. **Eureka** queda escuchando en el puerto `8761`, accesible solo desde tu equipo. Sus rutas
+   piden el usuario y la contraseña de tu `.env` (salvo las de salud), y su panel web está desactivado. Es opcional:
+   identidad arranca igualmente sin él y reintenta el registro en segundo plano.
+
+   Si cambias su código, reconstruye la imagen: `docker compose up -d --build eureka`. Para
+   arrancarlo con Maven en lugar de con Docker, para antes el contenedor, porque usan el mismo
+   puerto:
+
+       docker compose stop eureka
        ./mvnw -pl eureka spring-boot:run
 
-   Escucha en el puerto `8761` y solo en `127.0.0.1`: no es alcanzable desde otros equipos de
-   la red. Todas sus rutas piden usuario y contraseña, y su panel web está desactivado.
+5. **Identidad** queda escuchando en `http://localhost:8081`, accesible solo desde tu equipo. Recibe
+   la clave de firma como un archivo de solo lectura; nunca se copia a la imagen. En Linux, el
+   servicio se ejecuta con un usuario sin privilegios (número 65532) que debe poder leer ese
+   archivo.
 
-5. **Arranca el servicio:** `./infra/local/arrancar-identidad.ps1`
-   Ábrelo desde PowerShell, no desde Git Bash: es un script de PowerShell. Queda escuchando en
-   `http://localhost:8081`. Se detiene con `Ctrl + C`. Si el puerto ya está ocupado (por ejemplo,
-   porque el servicio sigue arrancado en otra ventana), el script lo dice y no arranca. El script carga
-   también las variables `EUREKA_*`, con las que el servicio se registra en Eureka.
+   Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-identidad`.
+
+   **Mientras programas** es más cómodo arrancarlo con Maven, sin construir la imagen. Para antes el
+   contenedor, porque usan el mismo puerto:
+
+       docker compose stop svc-identidad
+       ./mvnw -pl svc-identidad spring-boot:run
+
+   Maven necesita las librerías compartidas en tu equipo: ejecuta `./mvnw install -DskipTests` la
+   primera vez y cada vez que cambien `nucleo-financiero` o `nucleo-web`. Si el puerto está ocupado,
+   termina con el error `Port 8081 was already in use`.
 
    Para comprobar que identidad aparece registrada (puede tardar unos segundos tras arrancar,
    a veces hasta un minuto), pide su ficha a Eureka. Escribe solo el usuario: `curl` pedirá la contraseña sin mostrarla
-   ni dejarla en el historial.
+   ni dejarla en el historial. En PowerShell escribe `curl.exe` en lugar de `curl`.
 
-       curl.exe -u <usuario-de-eureka> -H "Accept: application/json" http://127.0.0.1:8761/eureka/apps/SVC-IDENTIDAD
+       curl -u <usuario-de-eureka> -H "Accept: application/json" http://127.0.0.1:8761/eureka/apps/SVC-IDENTIDAD
 
    Si está registrada, la respuesta incluye `"status": "UP"`. Un 404 significa que aún no se ha
    registrado; un 401, que las credenciales no coinciden.
@@ -96,6 +149,25 @@ Necesitas Docker Desktop abierto y `JAVA_HOME` apuntando a un JDK 25.
 Para parar los contenedores: `docker compose down`. Para borrar la base de datos y empezar de
 cero (por ejemplo, si cambias las contraseñas de `.env`): `docker compose down -v`.
 
+## Arranque local del servicio de finanzas
+
+`docker compose up -d` también lo arranca, con las variables `FINANZAS_*` y `EUREKA_*` del mismo
+`.env`. Queda escuchando en `http://localhost:8082`, accesible solo desde tu equipo. Para usar sus
+rutas, identidad también debe estar arrancado: emite los tokens de acceso y publica las claves con
+las que finanzas los comprueba.
+
+Para reconstruirlo tras cambiar el código: `docker compose up -d --build svc-finanzas`.
+
+**Mientras programas**, arráncalo con Maven (con las librerías compartidas ya instaladas, como se
+explica en identidad). Para antes el contenedor, porque usan el mismo puerto:
+
+    docker compose stop svc-finanzas
+    ./mvnw -pl svc-finanzas spring-boot:run
+
+**Para usar un modelo local con Ollama**, instalado en tu equipo:
+- En Docker, pon `FINANZAS_PERFIL=ollama` en el `.env` y ejecuta `docker compose up -d`.
+- Con Maven, añade `-Dspring-boot.run.profiles=ollama` al final del comando.
+
 ## Puertos en local
 
 Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que choquen.
@@ -109,6 +181,18 @@ Cada pieza tiene su propio puerto para poder arrancarlas todas a la vez sin que 
 | PostgreSQL del contenedor | `5433` (variable `POSTGRES_PUERTO_LOCAL`) |
 | Mailpit: SMTP y página web | `1025` y `8025` |
 | Frontend (Vite) | `5173` |
+
+## Salud de los servicios
+
+Eureka, identidad y finanzas tienen dos rutas para saber cómo están. Docker las consulta sin
+credenciales, y solo responden el estado (`{"status":"UP"}`):
+
+| Ruta | Qué indica |
+|---|---|
+| `GET /actuator/health/liveness` | El servicio está vivo. |
+| `GET /actuator/health/readiness` | Puede atender peticiones. En identidad y finanzas incluye la base de datos. |
+
+Las demás rutas de supervisión están cerradas.
 
 ## Rutas del servicio de identidad
 

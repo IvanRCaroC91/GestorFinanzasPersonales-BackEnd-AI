@@ -68,7 +68,10 @@ class ConfiguracionDeSeguridad {
             pathPattern(HttpMethod.POST, "/api/v1/auth/registro"),
             pathPattern(HttpMethod.POST, "/api/v1/auth/inicio-sesion"),
             pathPattern(HttpMethod.POST, "/api/v1/auth/verificacion-correo"),
-            pathPattern(HttpMethod.GET, "/.well-known/jwks.json"));
+            pathPattern(HttpMethod.GET, "/.well-known/jwks.json"),
+            // Docker pregunta por aquí si el servicio está sano. Solo responden el estado.
+            pathPattern(HttpMethod.GET, "/actuator/health/liveness"),
+            pathPattern(HttpMethod.GET, "/actuator/health/readiness"));
 
     /**
      * Mayor tamaño de cuerpo admitido: 16 KiB. El mayor cuerpo válido del servicio (el del

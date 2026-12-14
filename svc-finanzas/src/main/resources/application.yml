@@ -6,6 +6,19 @@ spring:
   application:
     # Nombre con el que el servicio se anota en Eureka. El gateway lo buscará por este nombre.
     name: svc-finanzas
+
+  # Solo para el desarrollo local: lee el archivo .env de la raíz del repositorio, así se arranca
+  # igual en cualquier sistema operativo, sin scripts. Se busca en dos sitios porque la carpeta de
+  # ejecución cambia: "spring-boot:run" ejecuta dentro del módulo (el archivo está en la carpeta de
+  # arriba) y "java -jar", en la raíz. Si existieran los dos archivos, manda el último de la lista.
+  # "[.properties]" indica que el archivo tiene el formato NOMBRE=valor. "optional:" permite
+  # arrancar sin él: en las pruebas y en producción las variables llegan del entorno, que además
+  # manda sobre lo que diga el archivo.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
+
   threads:
     virtual:
       enabled: true
@@ -36,6 +49,29 @@ spring:
       ddl-auto: validate
     # La conexión a la base se usa solo mientras dura el caso de uso, no toda la petición.
     open-in-view: false
+
+# Supervisión (Actuator). Solo se publica la salud del servicio, y únicamente con su estado: ni
+# detalles ni componentes, que revelarían datos internos. Docker consulta sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones.
+#   Depende de la base de datos, pero no del correo ni de Eureka: si fallan, el servicio sigue
+#   siendo útil y no debe darse por enfermo.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
 
 # Registro en el servidor de descubrimiento (Eureka). Si Eureka no responde, el servicio
 # arranca igualmente y reintenta en segundo plano.

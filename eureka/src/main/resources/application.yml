@@ -2,14 +2,27 @@ server:
   # Puerto estándar de Eureka.
   port: 8761
   # Escucha solo en la máquina local, no en la red. Así nadie desde fuera del equipo puede
-  # alcanzar el registro de servicios, aunque tenga las credenciales. En Docker habrá que
-  # cambiarlo, porque dentro de un contenedor 127.0.0.1 no es alcanzable desde otros contenedores.
-  address: 127.0.0.1
+  # alcanzar el registro de servicios, aunque tenga las credenciales. En Docker se cambia con la
+  # variable, porque dentro de un contenedor 127.0.0.1 no es alcanzable desde otros contenedores;
+  # allí es compose.yaml quien limita el acceso a este equipo.
+  address: ${EUREKA_DIRECCION_ESCUCHA:127.0.0.1}
 
 spring:
   application:
     # Nombre con el que este servicio se conoce a sí mismo.
     name: eureka
+
+  # Solo para el desarrollo local: lee el archivo .env de la raíz del repositorio, así se arranca
+  # igual en cualquier sistema operativo, sin scripts. Se busca en dos sitios porque la carpeta de
+  # ejecución cambia: "spring-boot:run" ejecuta dentro del módulo (el archivo está en la carpeta de
+  # arriba) y "java -jar", en la raíz. Si existieran los dos archivos, manda el último de la lista.
+  # "[.properties]" indica que el archivo tiene el formato NOMBRE=valor. "optional:" permite
+  # arrancar sin él: en las pruebas y en producción las variables llegan del entorno, que además
+  # manda sobre lo que diga el archivo.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
 
   # Credenciales con las que los demás servicios se registran y consultan. Llegan por variables
   # de entorno y no tienen valor por defecto: si falta alguna, el servicio no arranca y el error
@@ -19,6 +32,24 @@ spring:
     user:
       name: ${EUREKA_USUARIO}
       password: ${EUREKA_CONTRASENA}
+
+# Supervisión (Actuator). Solo se publica la salud del servicio, y únicamente con su estado: ni
+# detalles ni componentes, que revelarían datos internos. Docker consulta sin credenciales:
+# - /actuator/health/liveness: el servicio está vivo.
+# - /actuator/health/readiness: puede atender peticiones.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
 
 eureka:
   client:

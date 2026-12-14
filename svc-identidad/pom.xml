@@ -30,6 +30,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Supervision: agrega la ruta con la que Docker pregunta si el servicio esta sano. Solo se
+             publica la salud (ver "management" en application.yml). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- Validacion de la forma de las solicitudes: campos obligatorios, formato de
              correo y largos, declarados con anotaciones sobre los campos. -->
         <dependency>
