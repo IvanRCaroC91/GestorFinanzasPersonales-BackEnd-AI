@@ -22,6 +22,7 @@
         <module>svc-identidad</module>
         <module>svc-finanzas</module>
         <module>eureka</module>
+        <module>svc-asistente</module>
     </modules>
 
     <properties>
