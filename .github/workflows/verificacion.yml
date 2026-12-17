@@ -56,4 +56,25 @@ jobs:
       - name: Compilar y ejecutar todas las pruebas
         # --batch-mode: Maven no hace preguntas ni usa colores, pensado para automatizacion.
         # --no-transfer-progress: no llena el registro con el avance de cada descarga.
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        # Maven Central puede responder HTTP 429 durante la descarga de dependencias.
+        run: |
+          for intento in 1 2 3; do
+            registro="$(mktemp)"
+            set +e
+            ./mvnw --batch-mode --no-transfer-progress verify 2>&1 | tee "$registro"
+            estado=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$estado" -eq 0 ]; then
+              rm -f "$registro"
+              exit 0
+            fi
+
+            if [ "$intento" -eq 3 ] || ! grep -Eq 'Could not transfer artifact .*status code: 429, reason phrase: Too Many Requests' "$registro"; then
+              rm -f "$registro"
+              exit "$estado"
+            fi
+
+            rm -f "$registro"
+            sleep "$((intento * 15))"
+          done
